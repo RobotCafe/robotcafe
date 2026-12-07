@@ -8,3 +8,8 @@ __pycache__/
 download_log.txt
 reference/check/
 import_*_log.txt
+content/media_map.json
+content/page_ids.json
+
+# Screenshots of the old site contain the photos: keep them local
+reference/screenshots/

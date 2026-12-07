@@ -1,0 +1,236 @@
+<?php
+/**
+ * Plugin Name: Robot Café Core
+ * Description: Services list, the quote form ([robotcafe_quote]), where quote requests are sent, and the one-page home layout's addresses. Kept separate from the theme so content survives a theme change.
+ * Version: 1.0.0
+ * Author: Nicolas de Cosson
+ * License: GPL-2.0-or-later
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+const ROBOTCAFE_CORE_VERSION = '1.0.0';
+
+/* -------------------------------------------------------------------------
+ * Services: one item per service on the home page (title, text, picture).
+ * Order: the "Order" box under Page Attributes (lowest first).
+ * ---------------------------------------------------------------------- */
+add_action( 'init', function () {
+	register_post_type( 'service', array(
+		'labels'        => array(
+			'name'          => 'Services',
+			'singular_name' => 'Service',
+			'add_new_item'  => 'Add New Service',
+			'edit_item'     => 'Edit Service',
+			'all_items'     => 'All Services',
+		),
+		'description'   => 'The service tiles on the home page.',
+		'public'        => false, // shown on the home page only, no page of their own
+		'show_ui'       => true,
+		'show_in_rest'  => true,
+		'menu_icon'     => 'dashicons-hammer',
+		'menu_position' => 5,
+		'supports'      => array( 'title', 'editor', 'thumbnail', 'page-attributes', 'custom-fields' ),
+	) );
+
+	// Strikingly id of each imported item, so re-running the importer updates instead of duplicating.
+	$auth = function () {
+		return current_user_can( 'edit_posts' );
+	};
+	foreach ( array( 'attachment', 'service', 'page' ) as $type ) {
+		register_post_meta( $type, 'rc_source_id', array( 'type' => 'string', 'single' => true, 'show_in_rest' => true, 'auth_callback' => $auth ) );
+	}
+} );
+
+// /wp/v2/media?rc_source_id=<id> for the importer.
+add_filter( 'rest_attachment_query', function ( $args, $request ) {
+	$id = $request->get_param( 'rc_source_id' );
+	if ( $id ) {
+		$args['meta_query'] = array( array( 'key' => 'rc_source_id', 'value' => sanitize_text_field( $id ) ) );
+	}
+	return $args;
+}, 10, 2 );
+
+/** Services in display order. */
+function robotcafe_services() {
+	return get_posts( array(
+		'post_type'      => 'service',
+		'posts_per_page' => 50,
+		'orderby'        => array( 'menu_order' => 'ASC', 'title' => 'ASC' ),
+	) );
+}
+
+/* -------------------------------------------------------------------------
+ * Where quote requests go: Settings > General > "Quote requests go to".
+ * ---------------------------------------------------------------------- */
+add_action( 'init', function () {
+	register_setting( 'general', 'rc_quote_email', array(
+		'type'              => 'string',
+		'sanitize_callback' => 'sanitize_email',
+		'show_in_rest'      => true,
+		'default'           => '',
+	) );
+} );
+add_action( 'admin_init', function () {
+	add_settings_field( 'rc_quote_email', 'Quote requests go to', function () {
+		printf(
+			'<input type="email" class="regular-text" name="rc_quote_email" value="%s"><p class="description">The quote form on the home page sends here. Empty: the Administration Email Address above.</p>',
+			esc_attr( get_option( 'rc_quote_email' ) )
+		);
+	}, 'general' );
+} );
+
+function robotcafe_quote_to() {
+	$to = get_option( 'rc_quote_email' );
+	return is_email( $to ) ? $to : get_option( 'admin_email' );
+}
+
+/* -------------------------------------------------------------------------
+ * Quote form: [robotcafe_quote]
+ * Spam protection without cookies or third parties: a hidden field people never fill, a
+ * minimum fill time, and at most 5 messages per hour from one address. No nonce: pages are
+ * cached, and a cached nonce expires after a day and would block real visitors.
+ * ---------------------------------------------------------------------- */
+const ROBOTCAFE_QUOTE_MAX_MB = 10;
+
+/** File types the quote form accepts (emailed only, never published). */
+function robotcafe_quote_file_types() {
+	return array_flip( array( 'jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'pdf', 'svg', 'dxf', 'ai', 'eps', 'stl', '3mf', 'obj', 'zip' ) );
+}
+
+add_shortcode( 'robotcafe_quote', function () {
+	$status = isset( $_GET['quote'] ) ? sanitize_key( $_GET['quote'] ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+	ob_start();
+	if ( 'sent' === $status ) {
+		echo '<p class="rc-form-msg" role="status">Thanks! Your message is on its way. We usually reply within a couple of days.</p>';
+	} elseif ( 'error' === $status ) {
+		echo '<p class="rc-form-msg rc-form-err" role="alert">Sorry, the message could not be sent. Please check your name, email and message, and try again.</p>';
+	}
+	?>
+	<form class="rc-quote" method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<input type="hidden" name="action" value="robotcafe_quote">
+		<input type="hidden" name="rc_t" value="<?php echo esc_attr( time() ); ?>">
+		<p><label for="rc-name">Name</label><input id="rc-name" type="text" name="rc_name" required maxlength="100" autocomplete="name"></p>
+		<p><label for="rc-email">Email</label><input id="rc-email" type="email" name="rc_email" required maxlength="200" autocomplete="email"></p>
+		<p><label for="rc-message">Message</label><textarea id="rc-message" name="rc_message" required rows="6" maxlength="5000" placeholder="What would you like made? Material, size, quantity, deadline: anything you know so far."></textarea></p>
+		<p class="rc-file"><label for="rc-file">Attach a file <span>(optional)</span></label><input id="rc-file" type="file" name="rc_file" accept="<?php echo esc_attr( '.' . implode( ',.', array_keys( robotcafe_quote_file_types() ) ) ); ?>"><small>Logo, sketch, photo or design file (<?php echo esc_html( strtoupper( implode( ', ', array_keys( robotcafe_quote_file_types() ) ) ) ); ?>), up to <?php echo (int) ROBOTCAFE_QUOTE_MAX_MB; ?> MB.</small></p>
+		<p class="rc-hp" aria-hidden="true"><label>Leave this empty <input type="text" name="rc_website" tabindex="-1" autocomplete="off"></label></p>
+		<p><button type="submit">Send request</button></p>
+	</form>
+	<?php
+	return ob_get_clean();
+} );
+
+function robotcafe_quote_handle() {
+	$back = wp_get_referer() ?: home_url( '/' );
+	$back = remove_query_arg( 'quote', $back );
+	$go   = function ( $status ) use ( $back ) {
+		wp_safe_redirect( add_query_arg( 'quote', $status, $back ) . '#contact' );
+		exit;
+	};
+	$name = sanitize_text_field( wp_unslash( $_POST['rc_name'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+	$mail = sanitize_email( wp_unslash( $_POST['rc_email'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+	$msg  = sanitize_textarea_field( wp_unslash( $_POST['rc_message'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+	$hp   = (string) ( $_POST['rc_website'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
+	$t    = (int) ( $_POST['rc_t'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification
+	// Bots: pretend success so they learn nothing.
+	if ( '' !== $hp || ( time() - $t ) < 3 ) {
+		$go( 'sent' );
+	}
+	if ( '' === $name || ! is_email( $mail ) || '' === $msg ) {
+		$go( 'error' );
+	}
+	$key   = 'rc_quote_' . md5( (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) );
+	$count = (int) get_transient( $key );
+	if ( $count >= 5 ) {
+		$go( 'sent' );
+	}
+	set_transient( $key, $count + 1, HOUR_IN_SECONDS );
+
+	// Optional attachment: checked, emailed, then deleted. Never stored in the media library.
+	$attach = array();
+	$tmpdir = '';
+	$note   = '';
+	$f      = $_FILES['rc_file'] ?? null; // phpcs:ignore WordPress.Security.NonceVerification
+	if ( $f && UPLOAD_ERR_NO_FILE !== (int) $f['error'] ) {
+		$types = robotcafe_quote_file_types();
+		$fname = sanitize_file_name( wp_basename( (string) $f['name'] ) );
+		$ext   = strtolower( pathinfo( $fname, PATHINFO_EXTENSION ) );
+		if ( UPLOAD_ERR_OK !== (int) $f['error'] || ! isset( $types[ $ext ] ) || (int) $f['size'] > ROBOTCAFE_QUOTE_MAX_MB * MB_IN_BYTES || ! is_uploaded_file( $f['tmp_name'] ) ) {
+			$go( 'error' );
+		}
+		$tmpdir = trailingslashit( get_temp_dir() ) . 'rc-quote-' . wp_generate_password( 12, false );
+		if ( wp_mkdir_p( $tmpdir ) && move_uploaded_file( $f['tmp_name'], $tmpdir . '/' . $fname ) ) {
+			$attach[] = $tmpdir . '/' . $fname;
+			$note     = "\nAttached: $fname (" . size_format( (int) $f['size'] ) . ')';
+		}
+	}
+
+	$sent = wp_mail(
+		robotcafe_quote_to(),
+		'[Robot Café] Quote request from ' . $name,
+		"Name: $name\nEmail: $mail$note\n\n$msg\n\n-- \nSent from the quote form on " . home_url( '/' ),
+		array( 'Reply-To: ' . $name . ' <' . $mail . '>' ),
+		$attach
+	);
+	foreach ( $attach as $p ) {
+		wp_delete_file( $p );
+	}
+	if ( $tmpdir ) {
+		@rmdir( $tmpdir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+	}
+	$go( $sent ? 'sent' : 'error' );
+}
+add_action( 'admin_post_nopriv_robotcafe_quote', 'robotcafe_quote_handle' );
+add_action( 'admin_post_robotcafe_quote', 'robotcafe_quote_handle' );
+
+/* -------------------------------------------------------------------------
+ * Addresses. The home page is one long page made of four pages (Home, Services, About,
+ * Contact), each edited on its own. /services/, /about/ and /contact/ jump to their section.
+ * The old Strikingly menu used /#2 and /#4; the theme keeps those anchors too.
+ * ---------------------------------------------------------------------- */
+function robotcafe_section_pages() {
+	return array( 'services' => 'services', 'ideas' => 'ideas', 'about' => 'about', 'contact' => 'contact' );
+}
+add_action( 'template_redirect', function () {
+	if ( is_admin() || is_preview() || is_customize_preview() ) {
+		return;
+	}
+	foreach ( robotcafe_section_pages() as $slug => $anchor ) {
+		if ( is_page( $slug ) ) {
+			wp_safe_redirect( home_url( '/#' . $anchor ), 302 );
+			exit;
+		}
+	}
+} );
+
+/* -------------------------------------------------------------------------
+ * One-time setup: plain /page-name/ addresses, then rebuild the rewrite rules.
+ * ---------------------------------------------------------------------- */
+function robotcafe_core_setup() {
+	global $wp_rewrite;
+	if ( ! get_option( 'robotcafe_core_setup_done' ) ) {
+		// set_permalink_structure() updates the option AND the in-memory rules, so the flush
+		// below builds rules for the new structure (update_option alone does not).
+		$wp_rewrite->set_permalink_structure( '/%postname%/' );
+		update_option( 'robotcafe_core_setup_done', 1 );
+	}
+	// Switch to the Robot Café theme once (the REST API cannot activate themes). Later theme
+	// changes in Appearance > Themes are left alone.
+	if ( ! get_option( 'robotcafe_theme_switched' ) && wp_get_theme( 'robotcafe' )->exists() ) {
+		update_option( 'robotcafe_theme_switched', 1 );
+		if ( 'robotcafe' !== get_stylesheet() ) {
+			switch_theme( 'robotcafe' );
+		}
+	}
+	flush_rewrite_rules();
+}
+register_activation_hook( __FILE__, function () {
+	delete_option( 'robotcafe_core_version' );
+} );
+add_action( 'init', function () {
+	if ( get_option( 'robotcafe_core_version' ) !== ROBOTCAFE_CORE_VERSION ) {
+		robotcafe_core_setup();
+		update_option( 'robotcafe_core_version', ROBOTCAFE_CORE_VERSION );
+	}
+}, 99 );

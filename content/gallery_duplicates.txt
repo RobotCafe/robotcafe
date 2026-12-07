@@ -1,0 +1,20 @@
+# distance (0 = identical look, of 256 bits)  file == file
+  0  gallery/049_209707_565784.jpeg  ==  gallery/new_828535_121323.jpg
+  0  gallery/050_181210_79889.jpeg  ==  gallery/new_358058_230677.jpg
+  0  gallery/067_371553_111457.jpeg  ==  gallery/new_746124_606444.jpg
+  0  gallery/067_371553_111457.jpeg  ==  home/004_746124_606444.jpeg
+  0  gallery/079_202401_331982.jpeg  ==  gallery/new_213773_820130.jpg
+  0  gallery/079_202401_331982.jpeg  ==  home/009_213773_820130.jpeg
+  0  gallery/094_151698_119393.jpeg  ==  gallery/new_940393_166316.jpg
+  0  gallery/new_213773_820130.jpg  ==  home/009_213773_820130.jpeg
+  0  gallery/new_296761_398761.jpg  ==  home/005_296761_398761.jpeg
+  0  gallery/new_666313_466418.jpg  ==  home/003_666313_466418.jpeg
+  0  gallery/new_717365_338834.png  ==  home/002_717365_338834.png
+  0  gallery/new_746124_606444.jpg  ==  home/004_746124_606444.jpeg
+  1  gallery/013_703847_925605.png  ==  gallery/new_649194_631444.jpg
+  1  gallery/052_976568_919449.png  ==  gallery/new_585491_877243.jpg
+  1  gallery/071_110971_450452.png  ==  gallery/new_952397_890182.jpg
+  2  gallery/039_362392_747138.jpeg  ==  gallery/new_292568_124196.jpg
+  6  gallery/new_717365_338834.png  ==  gallery/new_821917_172606.jpg
+  6  gallery/new_821917_172606.jpg  ==  home/002_717365_338834.png
+ 20  gallery/062_26136_128726.png  ==  gallery/new_458274_368246.jpg

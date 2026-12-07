@@ -31,6 +31,144 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
 - `git init`, remote https://github.com/RobotCafe/robotcafe.git (public), first commit pushed
   to `main`. Checked that `.env` and images are not tracked.
 
+### 2. Images downloaded
+- `python robotcafe-handoff/download_images.py`: 105 of 105 downloaded (159 MB) into
+  `robotcafe-handoff/images/` (gitignored). 100 originals; 5 only as the 1920 px copy because
+  the original was not served: gallery 001, 006, 008, 048, 073. 1920 px is enough for the web.
+- To do: back the folder up outside git.
+
+### 3. Text crawl blocked (problem, open)
+- Headless Playwright on robotcafe.mystrikingly.com gets **HTTP 403 from CloudFront**, and a
+  plain web fetch gets 403 too. Strikingly (or its CDN) blocks automated visitors.
+- Not worked around by faking a browser identity: that would sidestep the site's block. Options
+  for Nicolas: copy the text from his own browser or the Strikingly editor, or run the crawl
+  himself in a visible browser window on his machine.
+- Playwright installed locally (`node_modules/`, gitignored).
+
+### 4. Text crawled (fixes 3)
+- Fix: with Nicolas's OK, `scripts/crawl_strikingly.mjs` runs Playwright with a **visible**
+  Chrome window (`headless: false`, no faked identity). Strikingly answers 200 to it.
+  Lesson for the skill: Strikingly blocks headless browsers; run the crawl headed.
+- Output: `content/site.json` (per section: headings, text, image ids in order, links, form
+  fields; page title, meta description, og:image) and full-page screenshots in
+  `reference/screenshots/desktop/` and `phone/`.
+- Strikingly sections are `li.slide` / `.s-section`, ids `section-f_<uuid>`; menu anchors `/#2`
+  (services) and `/#4` (contact) are section numbers.
+- Image map, home: 001 = og:image (social preview), 002 = hero background (laser head over
+  "Garden Theatre"), 003-008 = the six service tiles in order, 009 = About image.
+  Gallery: 96 images, same order as `manifest.txt`.
+- Form: Name, Email, Message, Submit, plus a hidden 4th text field (likely Strikingly's own
+  spam trap). The map embed has an empty location (`google_map?loc=`), so it shows nothing.
+- The "ABOUT ROBOT CAFÉ" heading is in the page but not visible in the screenshot.
+
+### 5. DNS check (read-only, from the gianteye window)
+- GoDaddy zone for robotcafe.ca: `@` A = "Parked", `www` CNAME `@`, NS ns43/ns44.domaincontrol.com.
+  Public DNS (ISP and 8.8.8.8) gives GoDaddy's 15.197.225.128 / 3.33.251.168.
+- The forward to Strikingly is gone: http://robotcafe.ca answers 404 and www goes to GoDaddy's
+  `/lander` parking page. Visitors currently reach neither Strikingly nor Hostinger.
+- Hostinger at 86.38.202.62 answers as WordPress (still the empty default install).
+- Nothing changed; waiting for Nicolas: restore the forward until the new site is ready, or point
+  `@` A to Hostinger now.
+
+### 6. Nameservers moved to Hostinger, but Hostinger's zone is empty (problem, open)
+- Nicolas moved robotcafe.ca's nameservers at GoDaddy to Hostinger (`helios`/`aster.dns-parking.com`;
+  confirmed by the GoDaddy API and by 8.8.8.8 / 9.9.9.9; 1.1.1.1 still had the old ns43/ns44 cached).
+- Hostinger's DNS zone for robotcafe.ca has **no records** (`dns_records_list` returns `[]`): the
+  name gives no address, www does not exist. Resolvers still on GoDaddy get the "Parked" `/lander`.
+- Hostinger's CDN names exist: robotcafe.ca.cdn.hstgr.net (145.223.124.72, 88.223.87.196) and
+  www.robotcafe.ca.cdn.hstgr.net.
+- Proposed (waiting for Nicolas's yes): fill the Hostinger zone like gianteye.ca's (ALIAS `@` ->
+  robotcafe.ca.cdn.hstgr.net, CNAME `www` -> www.robotcafe.ca.cdn.hstgr.net, Hostinger MX, SPF
+  include `~all`, DKIM, DMARC `p=none`), and point GoDaddy's leftover zone at the same CDN
+  addresses so the `/lander` flip-back seen on gianteye can't happen.
+
+### 5. Gallery grew to 225 entries; duplicates removed
+- Nicolas added photos to the Strikingly gallery during the move. The lightbox numbers go to 225.
+- A DOM crawl found only 132 (lazy loading). Reliable source: Strikingly's page data,
+  `window.$S.stores.pageData.pages[1].sections[0].components.gallery1.sources` (225 items, with
+  original pixel sizes). Saved as `content/gallery_sources.json` and `content/gallery_order.txt`.
+- 225 entries = 132 distinct files (93 exact repeats of the same upload). The 36 new files were
+  downloaded with `scripts/download_gallery.py` (30 originals, 6 only at 1920 px).
+- Look-alike check (`scripts/find_duplicates.py`, difference hash, after EXIF rotation): 11 more
+  pairs are the same photo uploaded twice (two were a colour re-edit and a PNG/JPG copy, checked by eye).
+  `content/gallery_duplicates.txt`.
+- `scripts/build_gallery_list.py` -> `content/gallery_final.txt`: **121 photos**, in Strikingly order
+  of first appearance, keeping the version with the most pixels.
+- Answer to "higher res?": the lightbox serves 1920 px copies; the download fetched the full
+  originals (mostly 4032x3024) wherever Strikingly still had them.
+- Lesson for the skill: on Strikingly, read the gallery from `$S` page data, not the DOM; expect the
+  owner to add photos mid-move and re-check before import.
+
+### 6. Hostinger preview address
+- Nicolas gave https://woolly-deepskyblue-woodpecker-29.hostingersite.com/. Not listed in
+  `hosting_websites_list`, so checked it is the same install as robotcafe.ca: same "Hello world"
+  post created 2026-12-07T06:23:01 on both. Hostinger's preview proxy rewrites the site name to the
+  preview host (`X-Preview-Indicator: true`).
+- Application password for `admin` in `.env`; checked with a read-only `users/me` (administrator).
+- Site state before the build: theme `hostinger-ai-theme`; plugins Hostinger AI, Easy Onboarding,
+  Reach, Hostinger Tools, LiteSpeed Cache.
+
+### 7. Theme, plugin, text and importer written (not deployed yet)
+- Portable PHP moved to `C:\Users\DenmanNic\tools\php\php.exe` (it was in a temporary folder).
+  All PHP lints clean with `php -n -l`; `node --check` on site.js.
+- `plugins/robotcafe-core`: Service post type, `[robotcafe_quote]` form (honeypot, 3 s minimum,
+  5 per hour per address, no nonce because cached pages would carry expired nonces, optional file
+  attachment up to 10 MB that is emailed then deleted), "Quote requests go to" in Settings > General
+  (`rc_quote_email`, set from `.env` QUOTE_EMAIL), `/services/ /ideas/ /about/ /contact/` jump to their
+  section, first run sets `/%postname%/` and switches to the theme once (REST cannot activate themes).
+- `theme/robotcafe`: see `DESIGN.md`. Customizer panel "Robot Café design" + Appearance > Design guide,
+  as on gianteye. Map: Customizer "Map location", default Denman Island, BC (Nicolas, 2026-12-07).
+- Text rewritten for Nicolas's focus (shops and storefronts, makers, Airbnb hosts, hotels), typos fixed,
+  new "Ideas for your business" section. All in `content/text.py`.
+- `scripts/import_site.py`: resizes to 2560 px, applies rotation and **strips metadata: the phone photos
+  carried GPS coordinates**; 126 files, 91 MB instead of ~270 MB. Idempotent (meta `rc_source_id`), no
+  upload retries. Gallery = core Gallery block of the 121 photos.
+
+### 8. Deployed to robotcafe.ca (Nicolas's yes, 2026-12-07)
+- Upload URL from `hosting_files_generate-upload-url` (domain robotcafe.ca). The URL does not name the
+  domain, so it was checked first: uploaded only `wp-content/themes/robotcafe/style.css` (a path no other
+  site uses) and fetched it back from the preview address. Then theme and plugin uploaded,
+  `hosting_cache_clear` robotcafe.ca.
+- Problem: activating the plugin through REST (`POST /wp/v2/plugins/...` status active) answered 200
+  but left it **inactive**, with no error (twice, body and query). Fix: Hostinger
+  `wordpress_plugins_activate` on installation 31937285 (robotcafe.ca, from `wordpress_installations_list`).
+  The plugin's first run then switched the theme to `robotcafe` as designed.
+  Real cause, found at the first import: `.env` had `WP_URL=http://robotcafe.ca` (set before SSL). The
+  server now answers http with a 301 to https, and urllib follows a 301 on a POST as a **GET**, so every
+  write was silently turned into a read (the media upload returned the media list; nothing was written).
+  Fix: `WP_URL=https://robotcafe.ca`. Lesson for the skill: always use https in WP_URL, and treat a write
+  that returns the unchanged object or a list as a redirect. The application password was sent over plain
+  http to the Hostinger server during these calls: rotate it after the move.
+- `python scripts/import_site.py all`: 126 images (0 duplicates), pages home/services/ideas/about/contact/
+  gallery, 6 services, 121 gallery photos, no Strikingly URLs, title/tagline/front page/timezone/site icon/
+  quote email set, "Hello world" trashed. Cache cleared.
+- Checked with Playwright (robotcafe.ca pinned to 86.38.202.62), desktop 1440 and phone 390: no JS errors;
+  slow scroll shows all 9 home images and 121/121 gallery images loaded and visible. A fast full-page
+  screenshot shows blank areas and outline-only headings: that is the scroll-triggered fade-in and engrave,
+  not a fault.
+- Quote form test (name "Website test (Claude)", small SVG attached): `?quote=sent`, wp_mail accepted it.
+  Delivery to Gmail not yet confirmed by Nicolas (sent before the DNS records were seen, so it may be in spam).
+- "Price cards" added to the shop ideas (Nicolas meant shelf price cards).
+
+### 9. DNS live, plugins trimmed, phone menu fixed
+- DNS checked (read-only), Nicolas saw robotcafe.ca open the new site on his phone. Hostinger's zone is
+  now filled, like gianteye.ca's: ALIAS `@` -> robotcafe.ca.cdn.hstgr.net, CNAME `www` ->
+  www.robotcafe.ca.cdn.hstgr.net, MX mx1/mx2.hostinger.com, SPF `include:_spf.mail.hostinger.com ~all`,
+  DKIM CNAMEs `hostingermail-a/b/c._domainkey`, DMARC `p=none`. 8.8.8.8, 1.1.1.1 and 9.9.9.9 all answer
+  with Hostinger's nameservers and CDN. https://robotcafe.ca/ 200 with a valid certificate; www and http
+  301 to https://robotcafe.ca/; `/services/` jumps to `/#services`. So the quote mail now has SPF/DKIM.
+  `WP_RESOLVE` pinning in `.env` is no longer needed.
+- With Nicolas's OK, deactivated Hostinger AI, Easy Onboarding and Reach (Hostinger
+  `wordpress_plugins_deactivate`, installation 31937285). Kept Hostinger Tools and LiteSpeed Cache.
+- Bug (Nicolas, phone): after scrolling, the menu was see-through and showed only part of the links.
+  Cause: the scrolled header had `backdrop-filter`, which makes the header the containing block for
+  `position: fixed` children, so the full-screen menu was squeezed into the 60 px bar. At the top of the
+  page (no filter) it worked. Fix: the tint and blur moved to `.site-header::before`. Theme 1.0.1 (new
+  `?ver=` so phones fetch it), uploaded, cache cleared. Checked at 390 px after scrolling: menu 390x844,
+  all five links shown. Lesson for the skill: never put backdrop-filter/transform/filter on an element
+  that contains a fixed overlay.
+- `reference/screenshots/` gitignored (the old site's screenshots show the photos).
+
 ## How to keep this file
 Add an entry for every change to the site, server, DNS or repo: what, why, and any problem with
 its fix.
