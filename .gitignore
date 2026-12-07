@@ -1,0 +1,10 @@
+.env
+images/
+robotcafe-handoff/images/
+node_modules/
+__pycache__/
+*.part
+*.zip
+download_log.txt
+reference/check/
+import_*_log.txt

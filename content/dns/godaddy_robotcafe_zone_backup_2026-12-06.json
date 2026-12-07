@@ -1,0 +1,38 @@
+[
+ {
+  "data": "15.197.225.128",
+  "name": "@",
+  "ttl": 3600,
+  "type": "A"
+ },
+ {
+  "data": "3.33.251.168",
+  "name": "@",
+  "ttl": 3600,
+  "type": "A"
+ },
+ {
+  "data": "ns43.domaincontrol.com",
+  "name": "@",
+  "ttl": 3600,
+  "type": "NS"
+ },
+ {
+  "data": "ns44.domaincontrol.com",
+  "name": "@",
+  "ttl": 3600,
+  "type": "NS"
+ },
+ {
+  "data": "@",
+  "name": "www",
+  "ttl": 3600,
+  "type": "CNAME"
+ },
+ {
+  "data": "_domainconnect.gd.domaincontrol.com",
+  "name": "_domainconnect",
+  "ttl": 3600,
+  "type": "CNAME"
+ }
+]
