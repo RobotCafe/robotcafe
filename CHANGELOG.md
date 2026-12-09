@@ -208,6 +208,68 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
   to claude.ai; the synced copy in `~/.claude` is overwritten on sync).
 - To do (not urgent): photo captions when Nicolas has them; "see your logo engraved" preview.
 
+### 12. robotcafe-core 1.0.1 deployed (Nicolas's yes, 2026-12-08)
+- Upload URL from `hosting_files_generate-upload-url` (robotcafe.ca). Target proven first: a random token in
+  `wp-content/plugins/robotcafe-core/deploy-check.txt`, fetched back from https://robotcafe.ca/ (match). That
+  20-byte file stays on the server (harmless; the upload URL cannot delete).
+- Uploaded `robotcafe-core.php`, `hosting_cache_clear` robotcafe.ca. REST shows 1.0.1 active; home and gallery 200.
+- Test quote sent through the live form ("Website test (Claude) DMARC"): `?quote=sent`. Waiting for Nicolas's
+  "Show original" (expect SPF pass for robotcafe.ca and DMARC pass) before tightening DMARC.
+- Decided for the CRM: a separate plugin, one install per site. Client mail is sent by the site as
+  "Robot Café <invoices@robotcafe.ca>" with Reply-To and a BCC to Nicolas's Gmail, plus an "open in Gmail"
+  button for sending personally.
+
+### 13. 1.0.1 did not fix DMARC; DKIM signing prepared (not deployed)
+- Test after 1.0.1: From name now "Robot Café", but `Return-Path` is still `noreply@srvNNN.main-hosting.eu`
+  and `dmarc=fail`. Hostinger's relay (MailChannels) rewrites the envelope sender whatever PHPMailer sets.
+  Lesson for the skill: on Hostinger shared hosting, SPF can never align for PHP mail; only DKIM can.
+- Prepared: a 2048-bit DKIM key, selector `rc1`, in `secrets/` (gitignored, new `.gitignore` line). Server
+  copy `secrets/robotcafe-dkim.php` goes to `wp-content/robotcafe-dkim.php` (a PHP file returning the key, so a
+  web request prints nothing). Key checked with `openssl rsa -check` after reading it back through PHP.
+- `robotcafe-core` 1.0.2: signs mail whose From is on the site's domain (`DKIM_domain`, `DKIM_selector`,
+  `DKIM_private_string`); no key file means unsigned mail, as before. The 1.0.1 Sender code removed.
+- Needs Nicolas's yes, in this order: DNS TXT `rc1._domainkey.robotcafe.ca` = `v=DKIM1; k=rsa; p=<public key>`
+  in Hostinger's zone; upload the key file; upload the plugin; clear cache; test.
+- Nicolas's quote calculator (Google Drive `laser_quote_calculator.xlsx`, sheets Customer Quote / Quote / Rates)
+  read for the CRM's quote builder. Found in it: the minimum-order line on the customer sheet never shows
+  (it tests the total, which `MAX(...,40)` keeps at 40 or more) and would show the wrong amount; quantity
+  breaks are typed by hand, not calculated; the tax line taxes the discount cell. Nicolas is not
+  GST/PST-registered, so no tax on quotes or invoices for now.
+
+### 14. Workshop CRM 0.1.0 written (not deployed, not yet run in WordPress)
+- Decided with Nicolas: a separate plugin (`plugins/workshop-crm/`), one install per site, nothing
+  Robot Café-specific in the code (business details, payment instructions, rates are settings).
+- Flow: quote form -> lead (with its file, in `uploads/wcrm-private/`, web access denied) -> "Make a quote" ->
+  quote (calculator + extra lines + rush / quantity breaks / new-client credit / minimum / taxes) ->
+  "Make invoice" -> "Mark paid". Clients are found or made by email. Dashboard: new leads, open quotes,
+  unpaid and paid-this-year totals.
+- Calculators are pluggable: laser (the spreadsheet's formulas and rate card) and 3D printing are built in;
+  another site adds one by dropping a PHP file in `wp-content/workshop-crm-calculators/` (example at the top of
+  `includes/calculators.php`). Each has its own rate card in CRM > Settings.
+- Price rules (Nicolas, 2026-12-08): minimum $40 applies automatically, shown as "Minimum order $40.00", with a
+  per-quote switch to charge the actual price; quantity breaks calculated from pieces (10-49: 10 %, 50+: 15 %);
+  taxes are tick boxes with BC rates (GST 5 %, PST 7 %), on the price after discounts and minimum, off by
+  default (not registered yet). The spreadsheet's three bugs are not carried over.
+- Sending: email from "<business> <invoices@robotcafe.ca>", Reply-To and BCC Nicolas; "Open in Gmail" makes a
+  draft in his own account; "Print / PDF" page for the attachment.
+- `robotcafe-core`: the quote form hands each request to the CRM (if active) and the notification email gets an
+  "Open in the CRM" link.
+- Checks: `tests/pricing-test.php` (27 cases, incl. the spreadsheet example $63.21) all pass with `php -n`; all PHP
+  lints clean; `node --check` on admin.js. Not yet run inside WordPress: a local WordPress Playground run was
+  blocked by the permission check (it downloads a package), so the admin screens are untested.
+
+## 2026-12-09
+
+### 15. DKIM live (Nicolas's yes)
+- Zone backed up: `content/dns/hostinger_robotcafe_zone_backup_2026-12-09.json`.
+- Hostinger `dns_records_update` robotcafe.ca, `overwrite: false` (append only): TXT `rc1._domainkey` =
+  `v=DKIM1; k=rsa; p=<public key>`, TTL 3600. Checked on helios.dns-parking.com and 8.8.8.8: matches the key.
+- Upload target proven again (random token fetched back), then `wp-content/robotcafe-dkim.php` (key; a web
+  request returns 200 with 0 bytes) and `robotcafe-core` 1.0.2 (DKIM signing + the CRM hand-off, which does
+  nothing until Workshop CRM is active). Cache cleared; REST shows 1.0.2 active; home and gallery 200.
+- Test quote sent ("Website test (Claude) DKIM"); waiting for "Show original" (expect DKIM pass for
+  robotcafe.ca and DMARC pass).
+
 ## How to keep this file
 Add an entry for every change to the site, server, DNS or repo: what, why, and any problem with
 its fix.

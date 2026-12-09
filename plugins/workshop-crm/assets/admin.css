@@ -1,0 +1,37 @@
+/* Workshop CRM admin */
+.wcrm-form th { width: 170px; }
+.wcrm .num, .wcrm-lines .num, .wcrm-mini .num { text-align: right; white-space: nowrap; }
+.wcrm-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #f0f0f1; font-size: 12px; line-height: 18px; }
+.wcrm-new { background: #fcf0c3; }
+.wcrm-sent, .wcrm-contacted, .wcrm-quoted { background: #dbe9fb; }
+.wcrm-accepted, .wcrm-won, .wcrm-paid { background: #d7f0db; }
+.wcrm-declined, .wcrm-lost, .wcrm-void { background: #f6d9d9; }
+.wcrm-invoiced { background: #e7def5; }
+
+fieldset.wcrm-calc { border: 1px solid #dcdcde; border-radius: 6px; padding: 10px 14px 14px; margin: 8px 0 16px; background: #fbfaf8; }
+fieldset.wcrm-calc legend { font-weight: 600; padding: 0 6px; }
+.wcrm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 18px; }
+.wcrm-grid label { display: flex; flex-direction: column; gap: 4px; }
+.wcrm-grid label span { font-weight: 500; }
+.wcrm-grid input, .wcrm-grid select { max-width: 160px; }
+.wcrm-grid small { color: #646970; }
+.wcrm-h { margin: 18px 0 2px; }
+.wcrm-lines td { vertical-align: middle; }
+.wcrm-lines .small-text { width: 90px; }
+.wcrm-tax { margin-right: 14px; }
+
+.wcrm-live { position: sticky; bottom: 0; margin-top: 16px; padding: 12px 16px; border: 2px solid #1d1917; border-radius: 8px; background: #fff; max-width: 560px; }
+.wcrm-live h4 { margin: 0 0 6px; }
+.wcrm-mini { width: 100%; border-collapse: collapse; }
+.wcrm-mini td { padding: 3px 0; border-bottom: 1px solid #f0f0f1; }
+.wcrm-mini tr.sub td { font-weight: 600; }
+.wcrm-mini tr.total td { font-weight: 700; font-size: 16px; border-top: 2px solid #1d1917; border-bottom: 0; padding-top: 6px; }
+.wcrm-preview { background: #fff; padding: 8px; }
+
+.wcrm-stats { display: flex; flex-wrap: wrap; gap: 14px; margin: 16px 0; }
+.wcrm-stats div { background: #fff; border: 1px solid #dcdcde; border-radius: 8px; padding: 14px 20px; min-width: 150px; }
+.wcrm-stats strong { display: block; font-size: 24px; line-height: 1.2; }
+.wcrm-stats span { color: #646970; }
+.wcrm-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.wcrm-card { background: #fff; border: 1px solid #dcdcde; border-radius: 8px; padding: 4px 16px 16px; }
+.wcrm-taxes td, .wcrm-taxes th { padding: 4px 8px 4px 0; text-align: left; }

@@ -13,3 +13,6 @@ content/page_ids.json
 
 # Screenshots of the old site contain the photos: keep them local
 reference/screenshots/
+
+# Private keys (DKIM signing key for site mail)
+secrets/

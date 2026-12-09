@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Robot Café Core
  * Description: Services list, the quote form ([robotcafe_quote]), where quote requests are sent, and the one-page home layout's addresses. Kept separate from the theme so content survives a theme change.
- * Version: 1.0.1
+ * Version: 1.0.2
  * Author: Nicolas de Cosson
  * License: GPL-2.0-or-later
  */
 
 defined( 'ABSPATH' ) || exit;
 
-const ROBOTCAFE_CORE_VERSION = '1.0.1';
+const ROBOTCAFE_CORE_VERSION = '1.0.2';
 
 /* -------------------------------------------------------------------------
  * Services: one item per service on the home page (title, text, picture).
@@ -166,10 +166,31 @@ function robotcafe_quote_handle() {
 		}
 	}
 
+	// Workshop CRM (if active): save the request as a lead, with its file, and link to it.
+	$crm = '';
+	if ( function_exists( 'wcrm_capture_lead' ) ) {
+		$files = array();
+		foreach ( $attach as $p ) {
+			$files[] = array( 'path' => $p, 'name' => wp_basename( $p ) );
+		}
+		$lead = wcrm_capture_lead(
+			array(
+				'name'    => $name,
+				'email'   => $mail,
+				'message' => $msg,
+				'source'  => 'Quote form on the website',
+				'files'   => $files,
+			)
+		);
+		if ( $lead ) {
+			$crm = "\n\nOpen in the CRM (lead, make a quote): " . wcrm_admin_link( $lead );
+		}
+	}
+
 	$sent = wp_mail(
 		robotcafe_quote_to(),
 		'[Robot Café] Quote request from ' . $name,
-		"Name: $name\nEmail: $mail$note\n\n$msg\n\n-- \nSent from the quote form on " . home_url( '/' ),
+		"Name: $name\nEmail: $mail$note\n\n$msg$crm\n\n-- \nSent from the quote form on " . home_url( '/' ),
 		array( 'Reply-To: ' . $name . ' <' . $mail . '>' ),
 		$attach
 	);
@@ -185,21 +206,35 @@ add_action( 'admin_post_nopriv_robotcafe_quote', 'robotcafe_quote_handle' );
 add_action( 'admin_post_robotcafe_quote', 'robotcafe_quote_handle' );
 
 /* -------------------------------------------------------------------------
- * Outgoing mail passes DMARC. Hostinger's PHP mail otherwise uses the server's own
- * envelope sender (noreply@srvNNN.main-hosting.eu): SPF then passes for that host, not for
- * robotcafe.ca, so DMARC fails alignment. With the envelope sender on the site's own domain,
- * SPF (include:_spf.mail.hostinger.com, which covers the MailChannels relay) passes for
- * robotcafe.ca and DMARC passes. Only applied when From is already on the site's domain.
+ * Outgoing mail passes DMARC by DKIM signature.
+ * Hostinger's relay (MailChannels) always rewrites the envelope sender to the server's own
+ * address (noreply@srvNNN.main-hosting.eu), so SPF can never align with robotcafe.ca; setting
+ * PHPMailer's Sender was tried in 1.0.1 and had no effect. Instead every message whose From is
+ * on the site's domain is DKIM-signed for that domain. The key lives outside the plugin and
+ * outside git, in wp-content/robotcafe-dkim.php (returns selector + PEM key); the public key is
+ * the DNS TXT record <selector>._domainkey.<domain>. No key file: mail is sent unsigned.
  * ---------------------------------------------------------------------- */
 add_filter( 'wp_mail_from_name', function ( $name ) {
 	return 'WordPress' === $name ? 'Robot Café' : $name;
 } );
 add_action( 'phpmailer_init', function ( $mailer ) {
+	$file = WP_CONTENT_DIR . '/robotcafe-dkim.php';
+	if ( ! is_readable( $file ) ) {
+		return;
+	}
 	$host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 	$host = preg_replace( '/^www\./', '', $host );
-	if ( $host && str_ends_with( strtolower( (string) $mailer->From ), '@' . $host ) ) {
-		$mailer->Sender = $mailer->From;
+	if ( ! $host || ! str_ends_with( strtolower( (string) $mailer->From ), '@' . $host ) ) {
+		return;
 	}
+	$cfg = include $file;
+	if ( ! is_array( $cfg ) || empty( $cfg['selector'] ) || empty( $cfg['key'] ) ) {
+		return;
+	}
+	$mailer->DKIM_domain         = $host;
+	$mailer->DKIM_selector       = $cfg['selector'];
+	$mailer->DKIM_private_string = $cfg['key'];
+	$mailer->DKIM_identity       = $mailer->From;
 } );
 
 /* -------------------------------------------------------------------------
