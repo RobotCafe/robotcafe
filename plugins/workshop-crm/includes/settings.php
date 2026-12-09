@@ -13,6 +13,13 @@ function wcrm_setting_defaults() {
 		// Business.
 		'business_name'      => get_bloginfo( 'name' ),
 		'tagline'            => get_bloginfo( 'description' ),
+		'logo'               => 0, // Media library attachment ID; shown at the top of documents.
+		// Look of documents; empty = the theme's (filter wcrm_doc_style) or the plain defaults.
+		'doc_accent'         => '',
+		'doc_highlight'      => '',
+		'doc_paper'          => '',
+		'doc_head_font'      => '',
+		'doc_body_font'      => '',
 		'owner_email'        => get_option( 'admin_email' ),
 		'phone'              => '',
 		'address'            => '',
@@ -136,6 +143,15 @@ function wcrm_settings_page() {
 			if ( 'business' === $tab ) {
 				$field( 'business_name', 'Business name' );
 				$field( 'tagline', 'Tagline', 'text', 'Under the name on quotes and invoices, e.g. "Laser cutting & engraving".' );
+				$logo = (int) wcrm_setting( 'logo' );
+				$src  = $logo ? wp_get_attachment_image_url( $logo, 'medium' ) : '';
+				echo '<tr><th scope="row">Logo</th><td class="wcrm-logo">';
+				echo '<input type="hidden" name="s[logo]" value="' . esc_attr( $logo ?: '' ) . '">';
+				echo '<img src="' . esc_url( (string) $src ) . '" alt="" style="max-height:80px;max-width:240px;display:' . ( $src ? 'block' : 'none' ) . ';margin-bottom:8px">';
+				echo '<button type="button" class="button wcrm-logo-pick">Choose logo</button> ';
+				echo '<button type="button" class="button-link wcrm-logo-clear"' . ( $src ? '' : ' hidden' ) . '>Remove</button>';
+				echo '<p class="description">Shown at the top of quotes and invoices (print view and email). A PNG with a transparent or white background, about 400 px wide, works best. Click Save after choosing.</p>';
+				echo '</td></tr>';
 				$field( 'owner_email', 'Your email', 'email', 'Shown on documents. Replies from clients come here, and you get a copy (BCC) of everything sent.' );
 				$field( 'phone', 'Phone' );
 				$field( 'address', 'Address', 'textarea', 'Optional. Shown on documents.' );
@@ -148,6 +164,13 @@ function wcrm_settings_page() {
 				$field( 'invoice_terms', 'Invoice terms', 'textarea' );
 				$field( 'payment', 'How to pay', 'textarea', 'Printed on invoices, e.g. "e-Transfer to you@example.com" and "Cash on pickup". One per line.' );
 				$field( 'thanks', 'Closing line', 'text' );
+				$now = function_exists( 'wcrm_doc_style' ) ? wcrm_doc_style() : array();
+				echo '<tr><th colspan="2"><h2 style="margin:12px 0 0">Look of quotes and invoices</h2><p class="description" style="font-weight:normal">Leave empty to use the website theme’s colours and fonts' . ( $now ? ' (now: ' . esc_html( $now['accent'] . ', ' . $now['highlight'] . ', ' . ( $now['head_font'] ?: 'Arial' ) . ' / ' . ( $now['body_font'] ?: 'Arial' ) ) . ')' : '' ) . '.</p></th></tr>';
+				$field( 'doc_accent', 'Main colour', 'text', 'e.g. #c63f5c. Document title, headings and the line under the header.' );
+				$field( 'doc_highlight', 'Highlight colour', 'text', 'e.g. #ef9631. The glowing dot and the total amount.' );
+				$field( 'doc_paper', 'Page colour', 'text', 'e.g. #f6f2ea, or #ffffff for plain white.' );
+				$field( 'doc_head_font', 'Heading font', 'text', 'A Google Fonts name, e.g. Chakra Petch. Email programs that cannot load it fall back to Arial.' );
+				$field( 'doc_body_font', 'Text font', 'text', 'A Google Fonts name, e.g. DM Sans.' );
 			} elseif ( 'pricing' === $tab ) {
 				$calc_opts = '';
 				foreach ( $calcs as $c ) {
@@ -223,6 +246,20 @@ add_action( 'admin_post_wcrm_save_settings', function () {
 		$txt = array( 'business_name', 'tagline', 'phone', 'prefix', 'thanks', 'breaks', 'default_calculator' );
 		$big = array( 'address', 'quote_terms', 'invoice_terms', 'payment' );
 		$num = array( 'quote_valid_days', 'invoice_due_days', 'rush_pct', 'minimum' );
+		foreach ( array( 'doc_accent', 'doc_highlight', 'doc_paper' ) as $k ) {
+			if ( isset( $in[ $k ] ) ) {
+				$s[ $k ] = (string) sanitize_hex_color( trim( $in[ $k ] ) );
+			}
+		}
+		foreach ( array( 'doc_head_font', 'doc_body_font' ) as $k ) {
+			if ( isset( $in[ $k ] ) ) {
+				$s[ $k ] = trim( preg_replace( '/[^A-Za-z0-9 ]/', '', $in[ $k ] ) );
+			}
+		}
+		if ( isset( $in['logo'] ) ) {
+			$logo      = absint( $in['logo'] );
+			$s['logo'] = $logo && wp_attachment_is_image( $logo ) ? $logo : 0;
+		}
 		$chk = array( 'pricing' => array( 'breaks_default', 'minimum_default' ) );
 		foreach ( $txt as $k ) {
 			if ( isset( $in[ $k ] ) ) {

@@ -10,17 +10,20 @@
 
 defined( 'ABSPATH' ) || exit;
 
-/** Everything a document shows. */
-function wcrm_doc( $id ) {
-	$type      = get_post_type( $id );
-	$client_id = (int) wcrm_get( $id, 'client_id' );
-	$result    = wcrm_get( $id, 'result', array() );
+/**
+ * Everything a document shows. $over replaces saved values with unsaved ones from the edit form
+ * (live preview): type, client_id, result, calc_terms, date, until, job.
+ */
+function wcrm_doc( $id, array $over = array() ) {
+	$type      = $over['type'] ?? get_post_type( $id );
+	$client_id = (int) ( $over['client_id'] ?? wcrm_get( $id, 'client_id' ) );
+	$result    = $over['result'] ?? wcrm_get( $id, 'result', array() );
 	if ( ! $result ) {
 		$result = wcrm_compute( $id );
 	}
 	$s     = wcrm_settings();
 	$terms = array_filter( array_map( 'trim', explode( "\n", (string) ( 'wcrm_quote' === $type ? $s['quote_terms'] : $s['invoice_terms'] ) ) ) );
-	$terms = array_merge( $terms, (array) wcrm_get( $id, 'calc_terms', array() ) );
+	$terms = array_merge( $terms, (array) ( $over['calc_terms'] ?? wcrm_get( $id, 'calc_terms', array() ) ) );
 	if ( ! empty( $result['credit'] ) ) {
 		$terms[] = 'New client pricing applied to first order.';
 	}
@@ -29,9 +32,9 @@ function wcrm_doc( $id ) {
 		'type'     => $type,
 		'kind'     => 'wcrm_quote' === $type ? 'Quote' : 'Invoice',
 		'number'   => wcrm_get( $id, 'number' ),
-		'date'     => wcrm_get( $id, 'date' ),
-		'until'    => wcrm_get( $id, 'wcrm_quote' === $type ? 'valid_until' : 'due' ),
-		'job'      => wcrm_get( $id, 'job' ),
+		'date'     => $over['date'] ?? wcrm_get( $id, 'date' ),
+		'until'    => $over['until'] ?? wcrm_get( $id, 'wcrm_quote' === $type ? 'valid_until' : 'due' ),
+		'job'      => $over['job'] ?? wcrm_get( $id, 'job' ),
 		'status'   => wcrm_get( $id, 'status', 'draft' ),
 		'paid_on'  => wcrm_get( $id, 'paid_on' ),
 		'paid_by'  => wcrm_pay_methods()[ wcrm_get( $id, 'paid_by' ) ] ?? '',
@@ -80,77 +83,158 @@ function wcrm_total_rows( array $r ) {
 	return $rows;
 }
 
-/** The document as HTML with inline styles (works in email and in print). */
-function wcrm_render_doc( $id ) {
-	$d   = wcrm_doc( $id );
-	$s   = $d['s'];
-	$r   = $d['r'];
-	$c   = $d['client'];
-	$td  = 'padding:6px 0;border-bottom:1px solid #e6e1da;';
-	$num = 'text-align:right;white-space:nowrap;';
+/**
+ * Colours and fonts of the documents. Order: neutral defaults, then the filter `wcrm_doc_style`
+ * (a theme can hand over its own design), then anything filled in under CRM > Settings > Business.
+ */
+function wcrm_doc_style() {
+	$st = apply_filters(
+		'wcrm_doc_style',
+		array(
+			'accent'    => '#2f5d8a', // Kind of document, headings, laser line.
+			'highlight' => '#e0a030', // The dot on the line, the total amount.
+			'ink'       => '#1d1917', // Text.
+			'paper'     => '#ffffff', // Page background.
+			'dark'      => '#1d1917', // The TOTAL band.
+			'head_font' => '',        // Google Fonts family name, e.g. "Chakra Petch". Empty = Arial.
+			'body_font' => '',
+		)
+	);
+	$s = wcrm_settings();
+	foreach ( array( 'accent', 'highlight', 'paper' ) as $k ) {
+		if ( ! empty( $s[ 'doc_' . $k ] ) && sanitize_hex_color( $s[ 'doc_' . $k ] ) ) {
+			$st[ $k ] = $s[ 'doc_' . $k ];
+		}
+	}
+	foreach ( array( 'head_font', 'body_font' ) as $k ) {
+		if ( ! empty( $s[ 'doc_' . $k ] ) ) {
+			$st[ $k ] = $s[ 'doc_' . $k ];
+		}
+	}
+	foreach ( array( 'accent', 'highlight', 'ink', 'paper', 'dark' ) as $k ) {
+		$st[ $k ] = sanitize_hex_color( $st[ $k ] ?? '' ) ?: '#1d1917';
+	}
+	foreach ( array( 'head_font', 'body_font' ) as $k ) {
+		$st[ $k ] = trim( preg_replace( '/[^A-Za-z0-9 ]/', '', (string) ( $st[ $k ] ?? '' ) ) );
+	}
+	$stack         = fn( $f ) => ( $f ? "'" . $f . "'," : '' ) . 'Arial,Helvetica,sans-serif';
+	$st['head']    = $stack( $st['head_font'] );
+	$st['body']    = $stack( $st['body_font'] );
+	$st['mono']    = 'ui-monospace,Consolas,Menlo,monospace';
+	$st['muted']   = wcrm_mix( $st['ink'], $st['paper'], 0.38 );
+	$st['rule']    = wcrm_mix( $st['ink'], $st['paper'], 0.86 );
+	$st['fade']    = wcrm_mix( $st['accent'], $st['paper'], 0.8 );
+	$fams          = array_unique( array_filter( array( $st['head_font'], $st['body_font'] ) ) );
+	$st['fonts']   = $fams ? 'https://fonts.googleapis.com/css2?' . implode( '&', array_map( fn( $f ) => 'family=' . str_replace( ' ', '+', $f ) . ':wght@400;600;700', $fams ) ) . '&display=swap' : '';
+	return $st;
+}
+
+/** Hex colour $a moved towards $b by $t (0..1). */
+function wcrm_mix( $a, $b, $t ) {
+	$x = array_map( 'hexdec', str_split( ltrim( $a, '#' ), 2 ) );
+	$y = array_map( 'hexdec', str_split( ltrim( $b, '#' ), 2 ) );
+	$o = '#';
+	for ( $i = 0; $i < 3; $i++ ) {
+		$o .= sprintf( '%02x', (int) round( $x[ $i ] + ( $y[ $i ] - $x[ $i ] ) * $t ) );
+	}
+	return $o;
+}
+
+/** The document as HTML with inline styles (works in email and in print). $over: see wcrm_doc(). */
+function wcrm_render_doc( $id, array $over = array() ) {
+	$d    = wcrm_doc( $id, $over );
+	$s    = $d['s'];
+	$r    = $d['r'];
+	$c    = $d['client'];
+	$st   = wcrm_doc_style();
+	$e    = fn( $v ) => esc_attr( $v );
+	$td   = 'padding:9px 0;border-bottom:1px solid ' . $st['rule'] . ';vertical-align:top;';
+	$num  = 'text-align:right;white-space:nowrap;';
+	$lab  = 'font-family:' . $st['mono'] . ';font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:' . $st['muted'] . ';';
+	$h3   = 'font-family:' . $st['head'] . ';font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:' . $st['accent'] . ';margin:26px 0 6px;';
+	$logo = ! empty( $s['logo'] ) ? wp_get_attachment_image_url( (int) $s['logo'], 'medium' ) : '';
 	ob_start();
 	?>
-<div style="font-family:Arial,Helvetica,sans-serif;color:#1d1917;max-width:680px;margin:0 auto;font-size:14px;line-height:1.45">
+<?php if ( $st['fonts'] ) : ?><link rel="stylesheet" href="<?php echo esc_url( $st['fonts'] ); ?>"><?php endif; ?>
+<div style="font-family:<?php echo $e( $st['body'] ); ?>;color:<?php echo $e( $st['ink'] ); ?>;background:<?php echo $e( $st['paper'] ); ?>;max-width:720px;margin:0 auto;padding:34px 38px 30px;border-radius:10px;font-size:14px;line-height:1.5;-webkit-print-color-adjust:exact;print-color-adjust:exact">
 	<table role="presentation" style="width:100%;border-collapse:collapse"><tr>
 		<td style="vertical-align:top">
-			<div style="font-size:22px;font-weight:bold"><?php echo esc_html( $s['business_name'] ); ?></div>
-			<?php if ( $s['tagline'] ) : ?><div style="color:#6b625a"><?php echo esc_html( $s['tagline'] ); ?></div><?php endif; ?>
-			<div style="color:#6b625a;font-size:13px">
-				<?php echo esc_html( implode( '  |  ', array_filter( array( $s['owner_email'], $s['phone'] ) ) ) ); ?>
+			<?php if ( $logo ) : ?><img src="<?php echo esc_url( $logo ); ?>" alt="<?php echo $e( $s['business_name'] ); ?>" style="display:block;max-height:72px;max-width:220px;height:auto;margin-bottom:10px;border:0"><?php endif; ?>
+			<div style="font-family:<?php echo $e( $st['head'] ); ?>;font-size:20px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;line-height:1.15"><?php echo esc_html( $s['business_name'] ); ?></div>
+			<?php if ( $s['tagline'] ) : ?><div style="color:<?php echo $e( $st['muted'] ); ?>;margin-top:2px"><?php echo esc_html( $s['tagline'] ); ?></div><?php endif; ?>
+			<div style="color:<?php echo $e( $st['muted'] ); ?>;font-size:13px;margin-top:4px">
+				<?php echo esc_html( implode( '  ·  ', array_filter( array( $s['owner_email'], $s['phone'] ) ) ) ); ?>
 				<?php if ( $s['address'] ) : ?><br><?php echo nl2br( esc_html( $s['address'] ) ); ?><?php endif; ?>
 			</div>
 		</td>
-		<td style="vertical-align:top;text-align:right">
-			<div style="font-size:26px;font-weight:bold;letter-spacing:2px"><?php echo esc_html( strtoupper( $d['kind'] ) ); ?></div>
+		<td style="vertical-align:top;text-align:right;white-space:nowrap;padding-left:16px">
+			<div style="font-family:<?php echo $e( $st['head'] ); ?>;font-size:30px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:<?php echo $e( $st['accent'] ); ?>;line-height:1"><?php echo esc_html( $d['kind'] ); ?></div>
+			<?php if ( $d['number'] ) : ?><div style="<?php echo $e( $lab ); ?>margin-top:8px"><?php echo esc_html( $d['number'] ); ?></div><?php endif; ?>
 			<?php if ( 'paid' === $d['status'] ) : ?>
-				<div style="display:inline-block;margin-top:4px;padding:2px 10px;border:2px solid #2e7d32;color:#2e7d32;font-weight:bold;border-radius:4px">PAID<?php echo $d['paid_on'] ? ' ' . esc_html( wcrm_date_text( $d['paid_on'] ) ) : ''; ?></div>
+				<div style="display:inline-block;margin-top:10px;padding:3px 12px;border:2px solid #2e7d32;color:#2e7d32;font-family:<?php echo $e( $st['head'] ); ?>;font-weight:700;letter-spacing:.12em;border-radius:4px">PAID<?php echo $d['paid_on'] ? ' ' . esc_html( wcrm_date_text( $d['paid_on'] ) ) : ''; ?></div>
 			<?php endif; ?>
 		</td>
 	</tr></table>
 
-	<table role="presentation" style="margin:18px 0;border-collapse:collapse;font-size:14px">
+	<?php /* The laser line from the site header: a line that brightens towards a glowing dot. */ ?>
+	<table role="presentation" style="width:100%;border-collapse:collapse;margin:22px 0 20px"><tr>
+		<td style="height:2px;padding:0;font-size:0;line-height:0;background:<?php echo $e( $st['accent'] ); ?>;background-image:linear-gradient(90deg,<?php echo $e( $st['fade'] ); ?>,<?php echo $e( $st['accent'] ); ?>)">&nbsp;</td>
+		<td style="width:8px;padding:0;vertical-align:middle"><div style="width:8px;height:8px;border-radius:50%;background:#ffffff;border:1px solid <?php echo $e( $st['highlight'] ); ?>;box-shadow:0 0 6px 2px <?php echo $e( $st['highlight'] ); ?>"></div></td>
+	</tr></table>
+
+	<table role="presentation" style="margin:0 0 22px;border-collapse:collapse">
 		<?php
 		$meta = array(
-			$d['kind'] . ' #' => $d['number'],
-			'Date'            => wcrm_date_text( $d['date'] ),
+			'Date'         => wcrm_date_text( $d['date'] ),
 			( 'wcrm_quote' === $d['type'] ? 'Valid until' : 'Due' ) => $d['until'] ? wcrm_date_text( $d['until'] ) : ( 'wcrm_invoice' === $d['type'] ? 'On pickup/delivery' : '' ),
-			'Prepared for'    => trim( $c['name'] . ( $c['company'] ? ', ' . $c['company'] : '' ) ),
-			'Job'             => $d['job'],
+			'Prepared for' => trim( $c['name'] . ( $c['company'] ? ', ' . $c['company'] : '' ) ),
+			'Job'          => $d['job'],
 		);
 		foreach ( $meta as $k => $v ) {
 			if ( '' !== (string) $v ) {
-				echo '<tr><td style="padding:2px 18px 2px 0;color:#6b625a">' . esc_html( $k ) . '</td><td style="padding:2px 0;font-weight:bold">' . esc_html( $v ) . '</td></tr>';
+				echo '<tr><td style="' . $e( $lab ) . 'padding:4px 22px 4px 0;vertical-align:baseline">' . esc_html( $k ) . '</td><td style="padding:4px 0;font-weight:700;vertical-align:baseline">' . esc_html( $v ) . '</td></tr>';
 			}
 		}
 		?>
 	</table>
 
 	<table role="presentation" style="width:100%;border-collapse:collapse">
-		<tr><th style="<?php echo esc_attr( $td ); ?>text-align:left;border-bottom:2px solid #1d1917">Description</th><th style="<?php echo esc_attr( $td . $num ); ?>border-bottom:2px solid #1d1917">Amount</th></tr>
+		<tr>
+			<th style="<?php echo $e( $td ); ?>text-align:left;border-bottom:2px solid <?php echo $e( $st['ink'] ); ?>;font-family:<?php echo $e( $st['head'] ); ?>;font-size:12px;letter-spacing:.12em;text-transform:uppercase">Description</th>
+			<th style="<?php echo $e( $td . $num ); ?>border-bottom:2px solid <?php echo $e( $st['ink'] ); ?>;font-family:<?php echo $e( $st['head'] ); ?>;font-size:12px;letter-spacing:.12em;text-transform:uppercase">Amount</th>
+		</tr>
 		<?php foreach ( $r['lines'] as $l ) : ?>
-			<tr><td style="<?php echo esc_attr( $td ); ?>"><?php echo esc_html( $l['desc'] ); ?></td><td style="<?php echo esc_attr( $td . $num ); ?>"><?php echo esc_html( wcrm_price_text( $l['amount'] ) ); ?></td></tr>
+			<tr><td style="<?php echo $e( $td ); ?>padding-right:16px"><?php echo esc_html( $l['desc'] ); ?></td><td style="<?php echo $e( $td . $num ); ?>"><?php echo esc_html( wcrm_price_text( $l['amount'] ) ); ?></td></tr>
 		<?php endforeach; ?>
 		<?php foreach ( wcrm_total_rows( $r ) as $row ) : ?>
-			<?php
-			$style = 'total' === $row[2] ? 'padding:10px 0;font-size:17px;font-weight:bold;border-top:2px solid #1d1917;' : ( 'sub' === $row[2] ? $td . 'font-weight:bold;' : $td );
-			?>
-			<tr><td style="<?php echo esc_attr( $style ); ?>text-align:right;padding-right:18px"><?php echo esc_html( $row[0] ); ?></td><td style="<?php echo esc_attr( $style . $num ); ?>"><?php echo esc_html( wcrm_price_text( $row[1] ) ); ?></td></tr>
+			<?php if ( 'total' === $row[2] ) : ?>
+				<tr><td colspan="2" style="padding:14px 0 0">
+					<table role="presentation" style="width:100%;border-collapse:collapse"><tr>
+						<td style="background:<?php echo $e( $st['dark'] ); ?>;color:#ffffff;padding:13px 18px;border-radius:10px 0 0 10px;text-align:right;font-family:<?php echo $e( $st['head'] ); ?>;font-size:15px;font-weight:700;letter-spacing:.14em;text-transform:uppercase"><?php echo esc_html( $row[0] ); ?></td>
+						<td style="background:<?php echo $e( $st['dark'] ); ?>;color:<?php echo $e( $st['highlight'] ); ?>;padding:13px 18px;border-radius:0 10px 10px 0;<?php echo $e( $num ); ?>width:1%;font-family:<?php echo $e( $st['head'] ); ?>;font-size:20px;font-weight:700"><?php echo esc_html( wcrm_price_text( $row[1] ) ); ?></td>
+					</tr></table>
+				</td></tr>
+			<?php else : ?>
+				<?php $style = $td . ( 'sub' === $row[2] ? 'font-weight:700;' : 'color:' . $st['muted'] . ';' ); ?>
+				<tr><td style="<?php echo $e( $style ); ?>text-align:right;padding-right:18px"><?php echo esc_html( $row[0] ); ?></td><td style="<?php echo $e( $style . $num ); ?>"><?php echo esc_html( wcrm_price_text( $row[1] ) ); ?></td></tr>
+			<?php endif; ?>
 		<?php endforeach; ?>
 	</table>
 
 	<?php if ( $d['payment'] && 'paid' !== $d['status'] ) : ?>
-		<h3 style="font-size:15px;margin:22px 0 4px">How to pay</h3>
+		<div style="<?php echo $e( $h3 ); ?>">How to pay</div>
 		<?php foreach ( $d['payment'] as $p ) : ?><div><?php echo esc_html( $p ); ?></div><?php endforeach; ?>
-		<div style="color:#6b625a;font-size:13px">Please put <?php echo esc_html( $d['number'] ); ?> in the message.</div>
+		<div style="color:<?php echo $e( $st['muted'] ); ?>;font-size:13px">Please put <?php echo esc_html( $d['number'] ); ?> in the message.</div>
 	<?php endif; ?>
 	<?php if ( 'paid' === $d['status'] && $d['paid_by'] ) : ?>
-		<p style="margin-top:22px">Paid by <?php echo esc_html( $d['paid_by'] ); ?><?php echo $d['paid_on'] ? ' on ' . esc_html( wcrm_date_text( $d['paid_on'] ) ) : ''; ?>. Thank you!</p>
+		<p style="margin-top:24px">Paid by <?php echo esc_html( $d['paid_by'] ); ?><?php echo $d['paid_on'] ? ' on ' . esc_html( wcrm_date_text( $d['paid_on'] ) ) : ''; ?>. Thank you!</p>
 	<?php endif; ?>
 	<?php if ( $d['terms'] ) : ?>
-		<h3 style="font-size:15px;margin:22px 0 4px">Terms</h3>
-		<?php foreach ( $d['terms'] as $t ) : ?><div style="font-size:13px"><?php echo esc_html( $t ); ?></div><?php endforeach; ?>
+		<div style="<?php echo $e( $h3 ); ?>">Terms</div>
+		<?php foreach ( $d['terms'] as $t ) : ?><div style="font-size:13px;color:<?php echo $e( $st['muted'] ); ?>"><?php echo esc_html( $t ); ?></div><?php endforeach; ?>
 	<?php endif; ?>
-	<?php if ( $s['thanks'] ) : ?><p style="margin-top:24px;font-weight:bold"><?php echo esc_html( $s['thanks'] ); ?></p><?php endif; ?>
+	<?php if ( $s['thanks'] ) : ?><div style="margin-top:28px;font-family:<?php echo $e( $st['head'] ); ?>;font-size:16px;font-weight:700;letter-spacing:.04em;color:<?php echo $e( $st['accent'] ); ?>"><?php echo esc_html( $s['thanks'] ); ?></div><?php endif; ?>
+	<?php if ( $s['website'] ) : ?><div style="<?php echo $e( $lab ); ?>margin-top:6px;letter-spacing:.1em;text-transform:none"><?php echo esc_html( preg_replace( '#^https?://|/$#', '', $s['website'] ) ); ?></div><?php endif; ?>
 </div>
 	<?php
 	return ob_get_clean();

@@ -32,6 +32,9 @@ In wp-admin, the **CRM** menu has:
    new-client credit.
 
 ### Make a quote
+The **What the client sees** box follows what you type (price, job, dates, client). Changes are
+kept only when you click **Update**.
+
 1. On the lead, click **Make a quote**. The client, a job title and the dates are filled in.
 2. Pick the **Calculator** (laser, 3D printing, or any you added) and fill in the job: pieces,
    minutes, setups, who supplies the material, and so on. These are the yellow cells of the old
@@ -83,6 +86,13 @@ you already have.
 - **Number prefix**: `RC` gives `RC-Q-2026-001` and `RC-2026-001`.
 - Quote valid for (days), quote terms, invoice due days (0 = on pickup), invoice terms.
 - **How to pay**: printed on invoices, one line each, e.g. "e-Transfer to ..." and "Cash on pickup".
+- **Logo**: "Choose logo" opens the media library; pick or upload an image, then Save. It sits at
+  the top of quotes and invoices. A PNG about 400 px wide on a transparent or white background works
+  best.
+- **Look of quotes and invoices**: main colour, highlight colour, page colour, heading and text
+  fonts (Google Fonts names). Leave them empty to use the website's own design: the Robot Café
+  theme passes its colours and fonts to the CRM, so changing them in Appearance > Customize changes
+  the documents too. Email programs that cannot load a font (Gmail) show Arial; the colours stay.
 
 **Pricing & tax**
 - Default calculator, rush %, quantity breaks (`10:10, 50:15` = 10 % off from 10 pieces, 15 % off

@@ -63,6 +63,8 @@ await shot('04-lead');
 // 3. Lead -> quote.
 await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('text=Make a quote')]);
 await check('new quote');
+const jobStart = await page.inputValue('input[name="wcrm[job]"]');
+if (jobStart) problems.push('Job should start empty, got: ' + jobStart);
 await page.fill('input[name="wcrm[job]"]', '3 piece engraving job');
 const laser = 'fieldset[data-calc="laser"]';
 await page.fill(`${laser} input[name="wcrm[inputs][pieces]"]`, '3');
@@ -74,6 +76,13 @@ await page.waitForSelector('.wcrm-live .total', { timeout: 15000 });
 await page.waitForTimeout(1200);
 const live = await page.locator('.wcrm-live').innerText();
 log('LIVE PRICE:\n' + live);
+// "What the client sees" must follow the form before saving (0.2.1).
+const liveTotal = (live.match(/TOTAL \(CAD\)\s*\$[\d,.]+/) || [''])[0];
+const unsaved = await page.locator('.wcrm-preview').innerText();
+const unsavedTotal = (unsaved.match(/TOTAL \(CAD\)\s*\$[\d,.]+/) || [''])[0];
+log('CLIENT VIEW BEFORE SAVE:', unsavedTotal, '| job shown:', unsaved.includes('3 piece engraving job'));
+if (!liveTotal || unsavedTotal !== liveTotal) problems.push(`client view not live: "${unsavedTotal}" vs "${liveTotal}"`);
+if (!unsaved.includes('3 piece engraving job')) problems.push('client view does not show the unsaved job');
 await shot('05-quote-live');
 await saveRecord();
 const doc = await page.locator('.wcrm-preview').innerText();

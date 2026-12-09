@@ -57,6 +57,33 @@
 		}
 	} );
 
+	// Logo picker on the settings page (WordPress media library).
+	var logoBox = document.querySelector( '.wcrm-logo' );
+	if ( logoBox && window.wp && wp.media ) {
+		var logoInput = logoBox.querySelector( 'input' );
+		var logoImg = logoBox.querySelector( 'img' );
+		var logoClear = logoBox.querySelector( '.wcrm-logo-clear' );
+		var frame = null;
+		logoBox.querySelector( '.wcrm-logo-pick' ).addEventListener( 'click', function () {
+			if ( ! frame ) {
+				frame = wp.media( { title: 'Choose your logo', button: { text: 'Use this logo' }, library: { type: 'image' }, multiple: false } );
+				frame.on( 'select', function () {
+					var a = frame.state().get( 'selection' ).first().toJSON();
+					logoInput.value = a.id;
+					logoImg.src = ( a.sizes && a.sizes.medium ? a.sizes.medium.url : a.url );
+					logoImg.style.display = 'block';
+					logoClear.hidden = false;
+				} );
+			}
+			frame.open();
+		} );
+		logoClear.addEventListener( 'click', function () {
+			logoInput.value = '0';
+			logoImg.style.display = 'none';
+			logoClear.hidden = true;
+		} );
+	}
+
 	// Live price while typing.
 	var timer = null;
 	var live = null;
@@ -75,6 +102,10 @@
 			data.append( 'action', 'wcrm_preview' );
 			data.append( 'nonce', WCRM.nonce );
 			data.append( 'type', preview.dataset.type );
+			var pid = document.getElementById( 'post_ID' );
+			if ( pid ) {
+				data.append( 'post_id', pid.value );
+			}
 			fetch( WCRM.ajax, { method: 'POST', body: data, credentials: 'same-origin' } )
 				.then( function ( r ) {
 					return r.json();
@@ -92,6 +123,9 @@
 						}
 					}
 					live.innerHTML = '<h4>Price</h4>' + r.data.html;
+					if ( r.data.doc ) {
+						preview.innerHTML = r.data.doc; // "What the client sees", with the unsaved changes.
+					}
 				} );
 		}, 300 );
 	}

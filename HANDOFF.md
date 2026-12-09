@@ -54,9 +54,8 @@ Details of every step: `CHANGELOG.md`.
 3. Check in a browser (desktop and phone width) and record it in `CHANGELOG.md`.
 
 ## TODO
-- Check the DKIM test quote ("Show original": DKIM + DMARC pass), then consider DMARC `p=quarantine`.
-- Deploy Workshop CRM 0.2.0 to robotcafe.ca (tested locally, see CHANGELOG 16), fill CRM > Settings
-  (prefix RC, e-Transfer address, cash on pickup), and check `uploads/wcrm-private/` refuses web access.
+- DKIM + DMARC pass (2026-12-09): consider DMARC `p=quarantine` (needs Nicolas's yes; DNS change).
+- Workshop CRM 0.2.0 is live (CHANGELOG 17). Nicolas fills CRM > Settings (how to pay, phone).
 - Upload `skill/workshop-crm.zip` to claude.ai.
 - Upload `skill/wix-to-wordpress-migration.zip` to claude.ai (replaces the synced skill).
 - After 2026-12-21: decide about the Strikingly plan (paid? renewal date?).

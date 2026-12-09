@@ -56,6 +56,10 @@ One install per site; nothing site-specific in the code.
    check the site still loads.
 8. **Settings on the live site**: fill CRM > Settings with the step-1 answers (the owner can do it,
    or through wp-admin with them). Check the prefix: the default is the business name's initials.
+   Logo: Settings > Business > Choose logo. Look: give the site's theme a `wcrm_doc_style` filter
+   returning its accent, highlight, ink, paper, dark colours and head_font/body_font (Google Fonts
+   names), as robotcafe's `functions.php` does, so documents match the site; Settings fields
+   override it. Keep documents to inline styles and tables (email clients drop the rest).
 9. **Email**: set up DKIM (next section), then send one test quote to the owner and check
    "Show original": DKIM pass, DMARC pass.
 10. **Hand over**: walk the owner through README section 1, and record everything in CHANGELOG.md.

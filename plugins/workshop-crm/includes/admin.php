@@ -25,8 +25,13 @@ add_action( 'admin_enqueue_scripts', function () {
 	if ( ! $screen || ( ! in_array( $screen->post_type, WCRM_TYPES, true ) && false === strpos( (string) $screen->id, 'wcrm' ) ) ) {
 		return;
 	}
+	$deps = array();
+	if ( false !== strpos( (string) $screen->id, 'wcrm-settings' ) ) {
+		wp_enqueue_media(); // Logo picker.
+		$deps[] = 'media-views';
+	}
 	wp_enqueue_style( 'wcrm-admin', WCRM_URL . 'assets/admin.css', array(), WCRM_VERSION );
-	wp_enqueue_script( 'wcrm-admin', WCRM_URL . 'assets/admin.js', array(), WCRM_VERSION, true );
+	wp_enqueue_script( 'wcrm-admin', WCRM_URL . 'assets/admin.js', $deps, WCRM_VERSION, true );
 	wp_localize_script( 'wcrm-admin', 'WCRM', array( 'ajax' => admin_url( 'admin-ajax.php' ), 'nonce' => wp_create_nonce( 'wcrm_preview' ) ) );
 } );
 
@@ -535,7 +540,11 @@ add_action( 'wp_ajax_wcrm_preview', function () {
 	}
 	$type = 'wcrm_invoice' === ( $_POST['type'] ?? '' ) ? 'wcrm_invoice' : 'wcrm_quote';
 	$in   = wp_unslash( (array) ( $_POST['wcrm'] ?? array() ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
-	list( $lines, $opts ) = wcrm_build( $type, $in );
+	$id   = (int) ( $_POST['post_id'] ?? 0 );
+	if ( $id && get_post_type( $id ) !== $type ) {
+		$id = 0;
+	}
+	list( $lines, $opts, $terms ) = wcrm_build( $type, $in );
 	$taxes = array();
 	foreach ( wcrm_taxes() as $i => $t ) {
 		if ( in_array( $i, $opts['taxes'], true ) ) {
@@ -551,8 +560,23 @@ add_action( 'wp_ajax_wcrm_preview', function () {
 	foreach ( wcrm_total_rows( $r ) as $row ) {
 		echo '<tr class="' . esc_attr( $row[2] ) . '"><td>' . esc_html( $row[0] ) . '</td><td class="num">' . esc_html( wcrm_price_text( $row[1] ) ) . '</td></tr>';
 	}
-	echo '</tbody></table><p class="description">Live price. Save to update the full document.</p>';
-	wp_send_json_success( array( 'html' => ob_get_clean(), 'total' => $r['total'] ) );
+	echo '</tbody></table><p class="description">Not saved yet: click Update to keep changes.</p>';
+	$mini = ob_get_clean();
+	// The full client view with the unsaved values (number, status and payment stay as saved).
+	$date = fn( $k ) => preg_match( '/^\d{4}-\d{2}-\d{2}$/', $in[ $k ] ?? '' ) ? $in[ $k ] : '';
+	$doc  = $id ? wcrm_render_doc(
+		$id,
+		array(
+			'type'       => $type,
+			'client_id'  => (int) ( $in['client_id'] ?? 0 ),
+			'result'     => $r,
+			'calc_terms' => $terms,
+			'date'       => $date( 'date' ),
+			'until'      => $date( 'wcrm_quote' === $type ? 'valid_until' : 'due' ),
+			'job'        => sanitize_text_field( $in['job'] ?? '' ),
+		)
+	) : '';
+	wp_send_json_success( array( 'html' => $mini, 'doc' => $doc, 'total' => $r['total'] ) );
 } );
 
 /* Saving ------------------------------------------------------------------------------------- */
@@ -712,7 +736,7 @@ add_action( 'admin_post_wcrm_new_quote', function () {
 	$today  = wp_date( 'Y-m-d' );
 	wcrm_set( $id, 'lead_id', $lead );
 	wcrm_set( $id, 'client_id', $client );
-	wcrm_set( $id, 'job', wp_trim_words( wcrm_get( $lead, 'message' ), 6, '' ) );
+	wcrm_set( $id, 'job', '' ); // The owner names the job; the request text stays on the lead.
 	wcrm_set( $id, 'date', $today );
 	wcrm_set( $id, 'valid_until', wp_date( 'Y-m-d', strtotime( '+' . (int) $s['quote_valid_days'] . ' days' ) ) );
 	wcrm_set( $id, 'calculator', $s['default_calculator'] );

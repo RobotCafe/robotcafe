@@ -294,6 +294,43 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
   calculators, DKIM on Hostinger, deploying, local testing, code map and gotchas.
 - Not deployed to robotcafe.ca yet.
 
+### 17. DKIM confirmed; Workshop CRM 0.2.0 live on robotcafe.ca (Nicolas's yes)
+- Test quote headers (Nicolas, Gmail "Show original"): SPF pass, **DKIM pass (robotcafe.ca), DMARC pass**.
+- CRM uploaded without `tests/` (upload target proven with a token first), main file last; activated with
+  Hostinger `wordpress_plugins_activate` (job succeeded); cache cleared. REST: workshop-crm 0.2.0 active,
+  robotcafe-core 1.0.2 active; home and gallery 200, no PHP errors; CRM admin redirects to login when logged out.
+- Live test request with an SVG attached ("Website test (Claude) CRM"): `?quote=sent`; `uploads/wcrm-private/`
+  (folder, .htaccess, index.php) answers 403 on Hostinger, so attached files are not reachable from the web.
+- For Nicolas: fill CRM > Settings (how to pay, phone), check the test lead and its "Open in the CRM" link, then
+  delete it (and the test client).
+
+### 18. Workshop CRM 0.2.1: live client view, logo, documents in the site's style; theme 1.0.2
+- Problem (Nicolas): on a quote, "What the client sees" did not change while typing; it only showed
+  the saved document, so a new quote from a lead showed $0.00 + $40 minimum while the price said
+  $63.21. Fix: the live-price request now also renders the full document with the unsaved values
+  (`wcrm_doc()` / `wcrm_render_doc()` take overrides); the walk test now checks the client view total
+  matches the live price before saving.
+- The Job field no longer starts with the first words of the request ("Hi Nicolas I have attached
+  the"); it starts empty.
+- Logo (Nicolas asked): Settings > Business > Choose logo (media library), shown at the top of
+  documents.
+- Documents in the website's style (Nicolas asked): raspberry title, uppercase Chakra Petch headings,
+  DM Sans text, mono labels, the header's laser line with its glowing orange dot, warm paper
+  background and a dark TOTAL band with the amount in orange. Colours and fonts come from filter
+  `wcrm_doc_style`; the robotcafe theme (1.0.2, `functions.php`) passes its Customizer design, and
+  CRM Settings can override each one. Inline styles only so email keeps them (Gmail falls back to
+  Arial for the fonts).
+- Tested in Playground with the theme mounted: walk test (all totals as before, client view live),
+  logo picker and display; no PHP notices or JS errors. Testing hiccups: the first logo test found
+  an empty media library (fixed by uploading inside the picker); a PowerShell-written blueprint had a
+  BOM, which Playground rejects as invalid JSON.
+- Deployed to robotcafe.ca (Nicolas's yes): upload target proven with a token (then deleted through the
+  file server's DELETE /api/resources/..., 204, now 404); CRM files with workshop-crm.php last, theme
+  functions.php + style.css; cache cleared. REST: workshop-crm 0.2.1 active, theme robotcafe 1.0.2;
+  home and gallery 200 with no PHP errors; CRM settings redirect to login when logged out.
+- For Nicolas: upload the logo in CRM > Settings > Business; upload the rebuilt skill zip
+  (`skill/workshop-crm.zip`) to claude.ai.
+
 ## How to keep this file
 Add an entry for every change to the site, server, DNS or repo: what, why, and any problem with
 its fix.

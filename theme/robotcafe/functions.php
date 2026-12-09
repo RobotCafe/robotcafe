@@ -160,3 +160,19 @@ add_filter( 'render_block_core/heading', function ( $html, $block ) {
 add_filter( 'render_block_core/gallery', function ( $html ) {
 	return str_replace( '<figure class="wp-block-gallery', '<figure data-lightbox class="wp-block-gallery', $html );
 } );
+
+/* Workshop CRM: quotes and invoices use the site's colours and fonts (CRM settings can override). */
+add_filter( 'wcrm_doc_style', function ( $st ) {
+	return array_merge(
+		$st,
+		array(
+			'accent'    => robotcafe_design( 'rc_accent' ),
+			'highlight' => robotcafe_design( 'rc_spark' ),
+			'ink'       => robotcafe_design( 'rc_ink' ),
+			'paper'     => robotcafe_design( 'rc_paper' ),
+			'dark'      => robotcafe_design( 'rc_dark' ),
+			'head_font' => robotcafe_design( 'rc_head_font' ),
+			'body_font' => robotcafe_design( 'rc_body_font' ),
+		)
+	);
+} );
