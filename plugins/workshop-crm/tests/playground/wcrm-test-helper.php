@@ -1,0 +1,26 @@
+<?php
+/**
+ * TEST ONLY, for a local WordPress Playground (mounted as an mu-plugin). Never upload to a site.
+ * /wp-admin/admin-post.php?action=wcrm_test_lead makes a lead the way a website form does,
+ * with a small attached file.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$wcrm_test = function () {
+	$tmp = wp_tempnam( 'logo.svg' );
+	file_put_contents( $tmp, '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>' ); // phpcs:ignore
+	$id = wcrm_capture_lead(
+		array(
+			'name'    => 'Form Visitor',
+			'email'   => 'visitor@example.com',
+			'message' => 'Could you engrave our logo on 60 bamboo coasters?',
+			'source'  => 'Quote form on the website (test)',
+			'files'   => array( array( 'path' => $tmp, 'name' => 'logo.svg' ) ),
+		)
+	);
+	wp_delete_file( $tmp );
+	wp_send_json( array( 'lead' => $id, 'link' => wcrm_admin_link( $id ) ) );
+};
+add_action( 'admin_post_nopriv_wcrm_test_lead', $wcrm_test );
+add_action( 'admin_post_wcrm_test_lead', $wcrm_test );

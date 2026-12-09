@@ -1,0 +1,172 @@
+// Walk through the Workshop CRM in a local WordPress Playground and take screenshots.
+import { chromium } from 'playwright';
+
+const BASE = 'http://127.0.0.1:9400';
+const OUT = process.argv[2];
+const log = (...a) => console.log(...a);
+const problems = [];
+
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const context = await browser.newContext({ viewport: { width: 1400, height: 1000 } });
+const page = await context.newPage();
+page.on('pageerror', (e) => problems.push('JS error: ' + e.message));
+page.on('console', (m) => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
+
+async function go(path) {
+	await page.goto(BASE + path, { waitUntil: 'load' });
+	await check(path);
+}
+async function check(where) {
+	const html = await page.content();
+	for (const bad of ['Fatal error', 'Parse error', 'Warning:</b>', 'Notice:</b>', 'Deprecated:</b>', 'There has been a critical error']) {
+		if (html.includes(bad)) {
+			const i = html.indexOf(bad);
+			problems.push(`${where}: ${html.slice(i, i + 300).replace(/<[^>]+>/g, '')}`);
+		}
+	}
+}
+async function shot(name) {
+	await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
+	log('shot', name);
+}
+async function saveRecord() {
+	// The publish/update button on a post edit screen.
+	const btn = page.locator('#publish');
+	await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), btn.click()]);
+	await check('after save ' + page.url());
+}
+
+// Log in (Playground's --login logs in on the first visit).
+await go('/wp-admin/');
+
+// 1. Settings: business details.
+await go('/wp-admin/admin.php?page=wcrm-settings&tab=business');
+await page.fill('#wcrm-owner_email', 'owner@example.com');
+await page.fill('#wcrm-phone', '250 555 0100');
+await page.fill('#wcrm-payment', 'e-Transfer to owner@example.com\nCash on pickup');
+await Promise.all([page.waitForNavigation(), page.click('#submit')]);
+await check('settings saved');
+await shot('01-settings-business');
+await go('/wp-admin/admin.php?page=wcrm-settings&tab=pricing');
+await shot('02-settings-pricing');
+await go('/wp-admin/admin.php?page=wcrm-settings&tab=calc_laser');
+await shot('03-settings-laser-rates');
+
+// 2. A lead typed in by hand (like a phone call).
+await go('/wp-admin/post-new.php?post_type=wcrm_lead');
+await page.fill('input[name="wcrm[name]"]', 'Denman Chocolate');
+await page.fill('input[name="wcrm[email]"]', 'shop@example.com');
+await page.fill('textarea[name="wcrm[message]"]', '3 piece engraving job on our wooden boxes, we supply the boxes');
+await saveRecord();
+await shot('04-lead');
+
+// 3. Lead -> quote.
+await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('text=Make a quote')]);
+await check('new quote');
+await page.fill('input[name="wcrm[job]"]', '3 piece engraving job');
+const laser = 'fieldset[data-calc="laser"]';
+await page.fill(`${laser} input[name="wcrm[inputs][pieces]"]`, '3');
+await page.fill(`${laser} input[name="wcrm[inputs][machine_min]"]`, '10');
+await page.fill(`${laser} input[name="wcrm[inputs][cleanup_min]"]`, '10');
+await page.fill(`${laser} input[name="wcrm[inputs][setups]"]`, '2');
+await page.selectOption(`${laser} select[name="wcrm[inputs][customer_material]"]`, 'yes');
+await page.waitForSelector('.wcrm-live .total', { timeout: 15000 });
+await page.waitForTimeout(1200);
+const live = await page.locator('.wcrm-live').innerText();
+log('LIVE PRICE:\n' + live);
+await shot('05-quote-live');
+await saveRecord();
+const doc = await page.locator('.wcrm-preview').innerText();
+log('SAVED QUOTE TOTAL LINE:', (doc.match(/TOTAL \(CAD\)\s*\$[\d,.]+/) || ['none'])[0]);
+await shot('06-quote-saved');
+const quoteUrl = page.url();
+
+// 4. Small job: minimum on, then off; GST+PST ticked.
+await page.fill(`${laser} input[name="wcrm[inputs][machine_min]"]`, '2');
+await page.fill(`${laser} input[name="wcrm[inputs][cleanup_min]"]`, '0');
+await page.fill(`${laser} input[name="wcrm[inputs][setups]"]`, '1');
+await page.check('input[name="wcrm[opts][taxes][]"][value="0"]');
+await page.check('input[name="wcrm[opts][taxes][]"][value="1"]');
+await page.waitForTimeout(1500);
+log('SMALL JOB, MINIMUM ON, TAX:\n' + (await page.locator('.wcrm-live').innerText()));
+await page.uncheck('input[name="wcrm[opts][minimum_on]"]');
+await page.waitForTimeout(1500);
+log('SMALL JOB, MINIMUM OFF, TAX:\n' + (await page.locator('.wcrm-live').innerText()));
+await shot('07-quote-minimum-off-tax');
+
+// 5. Switch to the 3D printing calculator and add an extra line.
+await page.selectOption('.wcrm-calc-select', 'print3d');
+const p3 = 'fieldset[data-calc="print3d"]';
+await page.fill(`${p3} input[name="wcrm[inputs][pieces]"]`, '2');
+await page.fill(`${p3} input[name="wcrm[inputs][print_hrs]"]`, '4');
+await page.fill(`${p3} input[name="wcrm[inputs][grams]"]`, '120');
+await page.fill(`${p3} input[name="wcrm[inputs][post_min]"]`, '15');
+await page.fill('input[name="wcrm[extra][0][desc]"]', 'Delivery to Courtenay');
+await page.fill('input[name="wcrm[extra][0][unit]"]', '20');
+await page.waitForTimeout(1500);
+log('3D PRINT + DELIVERY:\n' + (await page.locator('.wcrm-live').innerText()));
+// Back to the original laser quote values for the invoice test.
+await page.selectOption('.wcrm-calc-select', 'laser');
+await page.fill(`${laser} input[name="wcrm[inputs][machine_min]"]`, '10');
+await page.fill(`${laser} input[name="wcrm[inputs][cleanup_min]"]`, '10');
+await page.fill(`${laser} input[name="wcrm[inputs][setups]"]`, '2');
+await page.check('input[name="wcrm[opts][minimum_on]"]');
+await page.uncheck('input[name="wcrm[opts][taxes][]"][value="0"]');
+await page.uncheck('input[name="wcrm[opts][taxes][]"][value="1"]');
+await page.fill('input[name="wcrm[extra][0][desc]"]', '');
+await page.fill('input[name="wcrm[extra][0][unit]"]', '');
+await saveRecord();
+
+// 6. Send (Playground has no mail server: expect a clear error notice, not a crash).
+page.once('dialog', (d) => d.accept());
+await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('.wcrm-send')]);
+await check('after send');
+log('SEND NOTICE:', (await page.locator('.notice').first().innerText().catch(() => 'none')).trim());
+await shot('08-quote-after-send');
+
+// 7. Quote -> invoice.
+await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[value="invoice"]')]);
+await check('invoice');
+log('INVOICE NOTICE:', (await page.locator('.notice').first().innerText().catch(() => 'none')).trim());
+log('INVOICE TOTAL:', ((await page.locator('.wcrm-preview').innerText()).match(/TOTAL \(CAD\)\s*\$[\d,.]+/) || ['none'])[0]);
+await shot('09-invoice');
+
+// 8. Print view.
+const printHref = await page.locator('a:has-text("Print / PDF")').getAttribute('href');
+const printPage = await page.context().newPage();
+await printPage.setViewportSize({ width: 900, height: 1100 });
+await printPage.goto(printHref);
+await printPage.screenshot({ path: `${OUT}/10-invoice-print.png`, fullPage: true });
+log('shot 10-invoice-print');
+await printPage.close();
+
+// 9. Mark paid.
+await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('button[value="paid"]')]);
+await check('paid');
+await shot('11-invoice-paid');
+
+// 10. Gmail link is built.
+log('GMAIL LINK starts:', ((await page.locator('a:has-text("Open in Gmail")').getAttribute('href')) || '').slice(0, 90));
+
+// 11. Lists, client, dashboard.
+for (const [path, name] of [
+	['/wp-admin/edit.php?post_type=wcrm_quote', '12-quotes-list'],
+	['/wp-admin/edit.php?post_type=wcrm_invoice', '13-invoices-list'],
+	['/wp-admin/edit.php?post_type=wcrm_client', '14-clients-list'],
+	['/wp-admin/admin.php?page=wcrm', '15-dashboard'],
+]) {
+	await go(path);
+	await shot(name);
+}
+// The client's history.
+await go('/wp-admin/edit.php?post_type=wcrm_client');
+await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.locator('a.row-title').first().click()]);
+await check('client');
+await shot('16-client');
+
+// The quote again: status should be Invoiced.
+await go(quoteUrl.replace(BASE, ''));
+log('QUOTE STATUS NOW:', await page.locator('select[name="wcrm[status]"]').inputValue());
+
+log('\nPROBLEMS:', problems.length ? '\n' + problems.join('\n') : 'none');
+await browser.close();

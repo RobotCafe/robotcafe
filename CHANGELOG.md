@@ -270,6 +270,30 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
 - Test quote sent ("Website test (Claude) DKIM"); waiting for "Show original" (expect DKIM pass for
   robotcafe.ca and DMARC pass).
 
+### 16. Workshop CRM tested in a local WordPress; 0.2.0; manual and skill
+- WordPress Playground (Nicolas's OK for the `npx` download): `@wp-playground/cli` server with the plugin, the
+  example calculator and a test-only mu-plugin mounted. Problems on the way: `--mount host:vfs` breaks on `C:`
+  (use `--mount-dir host vfs`); Git Bash rewrote `/wordpress/...` to `C:/Program Files/Git/wordpress/...`
+  (`MSYS_NO_PATHCONV=1`); stopping the background task left node on port 9400 (stopped by PID after checking
+  its command line).
+- `reference/check-crm-walk.mjs`: settings, a lead, lead -> quote with the laser calculator ($63.21, same as the
+  spreadsheet), small job $40 minimum with GST+PST = $44.80, minimum off = $26.47, 3D printing + an extra line,
+  send (Playground has no mail: clean "not sent" notice), quote -> invoice ($63.21), print view, paid, lists,
+  dashboard, client history. No PHP notices or JS errors. First run's print view said "link expired": the test
+  opened it in a logged-out browser context (test bug, fixed).
+- `reference/check-crm-extras.mjs`: a lead made the way a form does, with a file; admin download works, the
+  download link sends a logged-out visitor to login; the drop-in CNC calculator appears with its own rate tab
+  (60 pieces: 15 % break applied).
+- 0.2.0: default number prefix = business name initials (Robot Café -> RC; the domain gave "RO"); DKIM signing
+  moved into the CRM too (`includes/mail.php`, key file `wp-content/wcrm-dkim.php`, skipped when another plugin
+  already signed) so other sites get it; `examples/cnc-calculator.php` (template for new calculators);
+  `tests/blueprint.json` and `tests/playground/` for repeatable local tests.
+- Manual for Nicolas: `plugins/workshop-crm/README.md` (daily use, settings, calculators, email, connecting a
+  form, data and backups, testing, limits).
+- New skill `skill/workshop-crm/` (+ zip to upload to claude.ai): carrying the CRM to another site, writing
+  calculators, DKIM on Hostinger, deploying, local testing, code map and gotchas.
+- Not deployed to robotcafe.ca yet.
+
 ## How to keep this file
 Add an entry for every change to the site, server, DNS or repo: what, why, and any problem with
 its fix.

@@ -18,7 +18,7 @@ function wcrm_setting_defaults() {
 		'address'            => '',
 		'website'            => home_url( '/' ),
 		'from_email'         => 'invoices@' . $host,
-		'prefix'             => strtoupper( substr( preg_replace( '/[^a-z]/i', '', $host ), 0, 2 ) ),
+		'prefix'             => wcrm_initials( get_bloginfo( 'name' ) ) ?: 'WS',
 		// Documents.
 		'quote_valid_days'   => 14,
 		'quote_terms'        => "Quote valid for 14 days from the date above.\nPayment due on pickup/delivery.",
@@ -41,6 +41,17 @@ function wcrm_setting_defaults() {
 			array( 'label' => '', 'rate' => 0, 'number' => '', 'default' => 0 ),
 		),
 	);
+}
+
+/** "Robot Café" -> "RC": first letter of each word, A-Z only. */
+function wcrm_initials( $name ) {
+	$out = '';
+	foreach ( preg_split( '/\s+/', remove_accents( (string) $name ) ) as $w ) {
+		if ( preg_match( '/[A-Za-z0-9]/', $w, $m ) ) {
+			$out .= strtoupper( $m[0] );
+		}
+	}
+	return substr( $out, 0, 4 );
 }
 
 /** All settings, defaults filled in. */

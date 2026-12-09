@@ -1,0 +1,8 @@
+{
+  "landingPage": "/wp-admin/admin.php?page=wcrm",
+  "login": true,
+  "steps": [
+    { "step": "activatePlugin", "pluginPath": "workshop-crm/workshop-crm.php" },
+    { "step": "setSiteOptions", "options": { "blogname": "Robot Café", "blogdescription": "Laser cutting & engraving", "timezone_string": "America/Vancouver" } }
+  ]
+}

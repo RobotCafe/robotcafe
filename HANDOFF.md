@@ -54,13 +54,16 @@ Details of every step: `CHANGELOG.md`.
 3. Check in a browser (desktop and phone width) and record it in `CHANGELOG.md`.
 
 ## TODO
-- Deploy `robotcafe-core` 1.0.1 (DMARC fix), test, then tighten DMARC.
+- Check the DKIM test quote ("Show original": DKIM + DMARC pass), then consider DMARC `p=quarantine`.
+- Deploy Workshop CRM 0.2.0 to robotcafe.ca (tested locally, see CHANGELOG 16), fill CRM > Settings
+  (prefix RC, e-Transfer address, cash on pickup), and check `uploads/wcrm-private/` refuses web access.
+- Upload `skill/workshop-crm.zip` to claude.ai.
 - Upload `skill/wix-to-wordpress-migration.zip` to claude.ai (replaces the synced skill).
 - After 2026-12-21: decide about the Strikingly plan (paid? renewal date?).
 - Gallery captions, when Nicolas has them (don't invent them).
 - "See your logo engraved" preview: type a word or upload a logo, preview it on wood/acrylic, send it with
   the quote request.
-- Next project: a CRM and invoicing tool (quote request -> lead -> quote -> invoice -> paid).
+- CRM manual: `plugins/workshop-crm/README.md`. Carrying it to another site: skill `skill/workshop-crm/`.
 
 ## Tools in this folder
 | Path | What |
