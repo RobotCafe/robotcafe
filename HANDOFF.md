@@ -1,6 +1,7 @@
 # Robot Café: start here
 
-Written 2026-12-07 at the end of the gianteye.ca migration (Wix to WordPress on Hostinger, done).
+Written 2026-12-07 at the end of the gianteye.ca migration; updated 2026-12-08 after the Robot Café move
+(done). "Where things stand" and "TODO" are current; the rest is the original brief.
 Read this first, then `robotcafe-handoff/HANDOFF.md` (the plan from the Claude desktop agent: site
 inventory, image manifest, phases). Where the two differ, this file is newer.
 
@@ -23,66 +24,54 @@ photos and edit text.
 - **Keep `CHANGELOG.md` up to date with every step, problem and fix as you go.** Nicolas asked for
   this explicitly: it is how the process becomes a reusable skill.
 
-## Where things stand (checked 2026-12-07)
-**Hostinger** (account username and order id: `HOSTINGER_USERNAME`, `HOSTINGER_ORDER` in `.env`.
-Premium plan: 3 website slots, all now used by slowocean.ca, gianteye.ca and robotcafe.ca)
-- A robotcafe.ca website already exists (created 2026-12-07 06:22 UTC) with WordPress installed
-  (installation id 31937285): theme Twenty Twenty-Five, admin login `admin`
-  (Nicolas's email), address http://robotcafe.ca. CDN on, server cache off.
-  SSL is "waiting for retry: domain challenge failed", which is expected until robotcafe.ca
-  points to Hostinger. No temporary/preview domain is attached.
-- **Reaching it before cutover:** Hostinger's server address is **86.38.202.62**
-  (checked: `http://robotcafe.ca/` there returns the new WordPress, REST works).
-  - `curl --resolve robotcafe.ca:80:86.38.202.62 http://robotcafe.ca/`
-  - `scripts/wp.py` honours `WP_RESOLVE=86.38.202.62` (already in `.env`)
-  - Playwright: `--host-resolver-rules=MAP robotcafe.ca 86.38.202.62`
-  - Nicolas's browser: a hosts-file line `86.38.202.62 robotcafe.ca` (Notepad as administrator,
-    `C:\Windows\System32\drivers\etc\hosts`), or a preview link from hPanel if one is offered.
-  - Use http until SSL is issued. Anything typed over http (passwords) is unencrypted:
-    change the password after cutover.
-- To do: Nicolas creates his own admin account (on gianteye it is `ndecosson`) and an
-  application password for the scripts (Users > Profile > Application Passwords), into `.env`.
-  Consider removing or renaming the generic `admin` user afterwards.
+## Where things stand (checked 2026-12-08)
+**The move is done.** https://robotcafe.ca/ is live on WordPress at Hostinger (installation id 31937285),
+theme `robotcafe`, plugin `robotcafe-core`, valid SSL, www and http redirect to https://robotcafe.ca/.
+Details of every step: `CHANGELOG.md`.
 
-**Domain robotcafe.ca** (registered at GoDaddy; locked; auto-renew; expires 2029-09-24)
-- DNS is at GoDaddy (ns43/ns44.domaincontrol.com).
-- `@` A = 15.197.225.128 and 3.33.251.168: GoDaddy's forwarding servers. GoDaddy forwarding
-  sends robotcafe.ca (301) to https://robotcafe.mystrikingly.com/. `www` is a CNAME to `@`.
-- **No MX records: there is no email on robotcafe.ca**, so a DNS change cannot break email.
-- **Anti-spoofing at cutover:** the quote form will send mail from the Hostinger server, so when
-  the A record moves, also add (with Nicolas's yes) the same records Hostinger gives gianteye.ca:
-  `TXT @ "v=spf1 include:_spf.mail.hostinger.com ~all"` and `TXT _dmarc "v=DMARC1; p=none"`.
-  Don't use `-all` / `p=reject` on a domain that sends form mail. Tighten only after a test
-  message from the form reaches Gmail and passes the checks ("Show original").
-- Backup of the zone: `content/dns/godaddy_robotcafe_zone_backup_2026-12-06.json`.
-- Strikingly is reached through a forward, so it probably has no custom domain connected; check
-  the Strikingly dashboard anyway.
+- **Login:** Nicolas's own administrator `ndecosson` (email: his Gmail `+robotcafe` alias). The generic
+  `admin` user is deleted. Scripts use an application password of `ndecosson` (`.env` `WP_USER`,
+  `WP_APP_PASSWORD`). `WP_RESOLVE` pinning is gone: DNS is live.
+- **DNS:** nameservers at Hostinger (helios/aster.dns-parking.com); the domain is still registered at
+  GoDaddy (locked, auto-renew, expires 2029-09-24). Hostinger's zone: ALIAS `@` and CNAME `www` to the
+  Hostinger CDN, MX mx1/mx2.hostinger.com, SPF `include:_spf.mail.hostinger.com ~all`, DKIM
+  `hostingermail-a/b/c`, DMARC `p=none`. The GoDaddy API token is deleted; `scripts/godaddy.py` needs a new
+  one if ever used again.
+- **Email:** no mailbox exists on robotcafe.ca (no Hostinger mail order). Quote requests go to the address
+  in WordPress Settings > General > "Quote requests go to" (kept equal to `.env` `QUOTE_EMAIL`; the importer
+  copies it, the site keeps its own copy). Delivery tested 2026-12-08: inbox.
+- **DMARC fails** on form mail (Hostinger's envelope sender is the server, not robotcafe.ca). Fix written in
+  `robotcafe-core` 1.0.1 (`phpmailer_init` Sender), **not deployed yet**. After deploy: send a test, check
+  "Show original" for SPF pass + DMARC pass, then consider DMARC `p=quarantine`.
+- Plugins: robotcafe-core, Hostinger Tools, LiteSpeed Cache (Hostinger AI, Easy Onboarding, Reach deactivated).
+- Original photos: backed up by Nicolas outside git.
+- Strikingly: keep until at least **2026-12-21**; cancel nothing without Nicolas.
 
-## Cutover plan (recommended; confirm with Nicolas)
-gianteye.ca moved its nameservers to Hostinger. GoDaddy then kept the old zone, and Nicolas's ISP
-kept using it for days (the `/lander` flip-flop; gianteye CHANGELOG entries 9, 10, 16-18).
-For robotcafe.ca, **keep DNS at GoDaddy** and change only the records:
-1. Nicolas removes the forwarding in GoDaddy (Domain > robotcafe.ca > Forwarding). The token
-   cannot do it: GoDaddy's forwarding API needs a customer id the token can't look up.
-2. Then, with his yes: `@` A -> 86.38.202.62 (recheck the address first: `hosting_websites_list`
-   / hPanel), keep `www` CNAME `@`, TTL 600.
-3. Wait for Hostinger SSL (`hosting_websites_get-settings` until `ssl.status` is active), turn on
-   the HTTPS redirect, switch WordPress to https (siteurl/home), retest.
-4. With DNS at GoDaddy and A pointing straight at the server, the Hostinger CDN is not used.
-   That's fine for a small site. Turn it off in Hostinger to avoid confusion, or move the
-   nameservers later and fix GoDaddy's leftover zone the same day (`reference/from-gianteye/godaddy_fix_gianteye.py`).
-5. Test from Nicolas's own Wi-Fi (`nslookup robotcafe.ca`, then load the site). He tests phone
-   changes on that Wi-Fi: cell coverage is poor where he is.
+## Deploying a change
+1. Lint (`C:\Users\DenmanNic\tools\php\php.exe -n -l <file>`), bump the theme/plugin version.
+2. With Nicolas's yes: `hosting_files_generate-upload-url` for **robotcafe.ca**, upload with
+   `scripts/hostinger_upload.py`, then `hosting_cache_clear` robotcafe.ca.
+3. Check in a browser (desktop and phone width) and record it in `CHANGELOG.md`.
+
+## TODO
+- Deploy `robotcafe-core` 1.0.1 (DMARC fix), test, then tighten DMARC.
+- Upload `skill/wix-to-wordpress-migration.zip` to claude.ai (replaces the synced skill).
+- After 2026-12-21: decide about the Strikingly plan (paid? renewal date?).
+- Gallery captions, when Nicolas has them (don't invent them).
+- "See your logo engraved" preview: type a word or upload a logo, preview it on wood/acrylic, send it with
+  the quote request.
+- Next project: a CRM and invoicing tool (quote request -> lead -> quote -> invoice -> paid).
 
 ## Tools in this folder
 | Path | What |
 |---|---|
-| `scripts/wp.py` | WordPress REST client. Reads `.env`. Checks (without the password) that the site really is WordPress before sending credentials; `WP_RESOLVE` pins the address. |
+| `scripts/wp.py` | WordPress REST client. Reads `.env`. Checks (without the password) that the site really is WordPress before sending credentials; `WP_RESOLVE` pins the address (no longer needed). |
 | `scripts/hostinger_upload.py` | Uploads theme/plugin files through Hostinger's TUS upload URL (`hosting_files_generate-upload-url` with username + **robotcafe.ca**). After uploads run `hosting_cache_clear`. |
-| `scripts/godaddy.py` | Read-only GoDaddy API helper (hides contacts and the transfer code). In Git Bash run with `MSYS_NO_PATHCONV=1`. |
+| `scripts/godaddy.py` | Read-only GoDaddy API helper (hides contacts and the transfer code). In Git Bash run with `MSYS_NO_PATHCONV=1`. The token was deleted 2026-12-08: needs a new one. |
 | `robotcafe-handoff/download_images.py` | Downloads the 105 images (desktop agent's script). |
 | `reference/from-gianteye/` | Working patterns from gianteye: `import_site.py` (idempotent importer), `crawl_wix.mjs` (Playwright crawler), `check_live.mjs` / `check_mobile.mjs` (browser checks), `design.php` + `site.js` + `DESIGN.md` (design settings system, cursor, glow, mobile effects), `godaddy_fix_gianteye.py` (DNS record PUT example). Adapt; don't run as is. |
-| `.env` | Already has `WP_URL`, `WP_RESOLVE`, `GODADDY_TOKEN`, `QUOTE_EMAIL`, `HOSTINGER_USERNAME`, `HOSTINGER_ORDER`; fill `WP_USER`, `WP_APP_PASSWORD`. Gitignored: private details live here, not in the public repo. |
+| `.env` | `WP_URL` (https), `WP_USER`, `WP_APP_PASSWORD`, `QUOTE_EMAIL`, `HOSTINGER_USERNAME`, `HOSTINGER_ORDER`. Gitignored: private details live here, not in the public repo. |
+| `skill/` | Source copy of the migration skill with the Robot Café lessons, and its zip for upload. |
 
 The full gianteye project, with its step-by-step `CHANGELOG.md`, is at
 `C:\Users\DenmanNic\Projects\gianteye` and on GitHub as `RobotCafe/gianteye`.
@@ -138,10 +127,7 @@ effects, changelog), with a playful, made-by-machines character. Ideas to propos
 - Look: own style, see "Design direction".
 
 ## Open questions for Nicolas
-- Show a map, and where?
 - Strikingly plan: paid? renewal date?
-- Captions or project names for the 96 gallery photos, now or later?
-- How will he reach wp-admin before cutover: hosts-file line, or an hPanel preview link?
 
 ## Elsewhere on the account (not part of this job; see gianteye CHANGELOG "Open items")
 - ndecosson.ca: forwards to https://gianteye.ca (done by Nicolas, checked). Has `v=spf1 -all` and
@@ -153,4 +139,4 @@ effects, changelog), with a playful, made-by-machines character. Ideas to propos
   `TXT @ "v=spf1 -all"` and `TXT _dmarc "v=DMARC1; p=reject;"`, and a destination for the domain.
 - gianteye.ca: Hostinger's standard email records (SPF include Hostinger `~all`, DKIM, DMARC `p=none`); left as is because its contact form sends mail.
 - slowocean.ca: has active Titan email; off-limits.
-- The GoDaddy token is account-wide: delete it in GoDaddy when the robotcafe.ca DNS work is done.
+- The GoDaddy token was deleted 2026-12-08.

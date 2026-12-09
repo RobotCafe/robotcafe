@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Robot Café Core
  * Description: Services list, the quote form ([robotcafe_quote]), where quote requests are sent, and the one-page home layout's addresses. Kept separate from the theme so content survives a theme change.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Author: Nicolas de Cosson
  * License: GPL-2.0-or-later
  */
 
 defined( 'ABSPATH' ) || exit;
 
-const ROBOTCAFE_CORE_VERSION = '1.0.0';
+const ROBOTCAFE_CORE_VERSION = '1.0.1';
 
 /* -------------------------------------------------------------------------
  * Services: one item per service on the home page (title, text, picture).
@@ -183,6 +183,24 @@ function robotcafe_quote_handle() {
 }
 add_action( 'admin_post_nopriv_robotcafe_quote', 'robotcafe_quote_handle' );
 add_action( 'admin_post_robotcafe_quote', 'robotcafe_quote_handle' );
+
+/* -------------------------------------------------------------------------
+ * Outgoing mail passes DMARC. Hostinger's PHP mail otherwise uses the server's own
+ * envelope sender (noreply@srvNNN.main-hosting.eu): SPF then passes for that host, not for
+ * robotcafe.ca, so DMARC fails alignment. With the envelope sender on the site's own domain,
+ * SPF (include:_spf.mail.hostinger.com, which covers the MailChannels relay) passes for
+ * robotcafe.ca and DMARC passes. Only applied when From is already on the site's domain.
+ * ---------------------------------------------------------------------- */
+add_filter( 'wp_mail_from_name', function ( $name ) {
+	return 'WordPress' === $name ? 'Robot Café' : $name;
+} );
+add_action( 'phpmailer_init', function ( $mailer ) {
+	$host = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+	$host = preg_replace( '/^www\./', '', $host );
+	if ( $host && str_ends_with( strtolower( (string) $mailer->From ), '@' . $host ) ) {
+		$mailer->Sender = $mailer->From;
+	}
+} );
 
 /* -------------------------------------------------------------------------
  * Addresses. The home page is one long page made of four pages (Home, Services, About,

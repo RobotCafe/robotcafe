@@ -82,7 +82,7 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
   include `~all`, DKIM, DMARC `p=none`), and point GoDaddy's leftover zone at the same CDN
   addresses so the `/lander` flip-back seen on gianteye can't happen.
 
-### 5. Gallery grew to 225 entries; duplicates removed
+### 5b. Gallery grew to 225 entries; duplicates removed
 - Nicolas added photos to the Strikingly gallery during the move. The lightbox numbers go to 225.
 - A DOM crawl found only 132 (lazy loading). Reliable source: Strikingly's page data,
   `window.$S.stores.pageData.pages[1].sections[0].components.gallery1.sources` (225 items, with
@@ -99,7 +99,7 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
 - Lesson for the skill: on Strikingly, read the gallery from `$S` page data, not the DOM; expect the
   owner to add photos mid-move and re-check before import.
 
-### 6. Hostinger preview address
+### 6b. Hostinger preview address
 - Nicolas gave https://woolly-deepskyblue-woodpecker-29.hostingersite.com/. Not listed in
   `hosting_websites_list`, so checked it is the same install as robotcafe.ca: same "Hello world"
   post created 2026-12-07T06:23:01 on both. Hostinger's preview proxy rewrites the site name to the
@@ -168,6 +168,45 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
   all five links shown. Lesson for the skill: never put backdrop-filter/transform/filter on an element
   that contains a fixed overlay.
 - `reference/screenshots/` gitignored (the old site's screenshots show the photos).
+
+## 2026-12-08
+
+### 10. Accounts and tokens cleaned up after the move
+- GoDaddy API token deleted by Nicolas (DNS work is done; the token was account-wide).
+- Own admin account: WordPress refuses a second user with the same email. Fix: Gmail `+` alias
+  (his Gmail with `+robotcafe`). Nicolas created `ndecosson` (Administrator, user 2) and an application
+  password under it; `.env` `WP_USER=ndecosson`. Checked read-only with `users/me`.
+- A first application password made under `admin` never worked: every login, even a deliberately wrong
+  password, answered `rest_not_logged_in` (normally a wrong one gives `incorrect_password`). Not
+  investigated further, since the new user's password works. Lesson: if a wrong and a right password give
+  the same `rest_not_logged_in`, WordPress isn't checking application passwords at all. Check that
+  one exists on *that* site and user before suspecting the password.
+- Quote email: Nicolas changed `QUOTE_EMAIL` in `.env`, but WordPress keeps its own copy
+  (Settings > General, `rc_quote_email`), which still pointed at a Gmail account that was never created.
+  Set it through REST to the `.env` value. Lesson: `.env` is only read by the importer; a live setting must
+  be changed on the site too.
+- Test quote from the live form arrived in Nicolas's Gmail inbox (new address) after the fix.
+- Nicolas deleted `admin` (only `ndecosson` remains, checked) and removed `WP_RESOLVE` from `.env`.
+  Original photos backed up by Nicolas outside git.
+
+### 11. DNS rechecked; form mail fails DMARC (fix written, not deployed)
+- DNS (read-only, 8.8.8.8 / 1.1.1.1 / 9.9.9.9): NS helios/aster.dns-parking.com; MX mx1/mx2.hostinger.com;
+  SPF `include:_spf.mail.hostinger.com ~all`; DMARC `p=none`; DKIM CNAMEs hostingermail-a/b/c present.
+  https://robotcafe.ca/ 200 with a valid certificate; www and http 301 to https://robotcafe.ca/; /gallery/ 200.
+  The GoDaddy token is gone, so GoDaddy's leftover zone can't be checked; it doesn't matter while every
+  resolver gets Hostinger's nameservers.
+- No email service on the Hostinger account (`mail_orders_list` empty): no mailbox exists on robotcafe.ca.
+- Test quote headers: `spf=pass` for `noreply@srvNNN.main-hosting.eu`, no DKIM, `dmarc=fail` for
+  `header.from=robotcafe.ca`. Cause: Hostinger sends PHP mail through MailChannels with the server's own
+  envelope sender, so SPF isn't aligned with robotcafe.ca. `_spf.mail.hostinger.com` includes
+  `relay.mailchannels.net` (23.83.208.0/20, which covers the sending relay 23.83.221.27).
+- Fix in `robotcafe-core` 1.0.1: `phpmailer_init` sets the envelope sender to the From address when it is on
+  the site's domain (`wordpress@robotcafe.ca`), and the From name becomes "Robot Café". Lint clean.
+  Not uploaded yet (needs Nicolas's yes). DMARC stays `p=none` until a test passes; tightening it now would
+  send the site's own quote mail to spam.
+- Migration skill updated with the Robot Café lessons: `skill/wix-to-wordpress-migration/` (+ zip for upload
+  to claude.ai; the synced copy in `~/.claude` is overwritten on sync).
+- To do (not urgent): photo captions when Nicolas has them; "see your logo engraved" preview.
 
 ## How to keep this file
 Add an entry for every change to the site, server, DNS or repo: what, why, and any problem with
