@@ -331,6 +331,21 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
 - For Nicolas: upload the logo in CRM > Settings > Business; upload the rebuilt skill zip
   (`skill/workshop-crm.zip`) to claude.ai.
 
+### 19. Invoice to the first client went to spam; CRM 0.2.2 live (Nicolas's yes)
+- Nicolas: the invoice sent to Jessica (first client) landed in her spam folder. DNS is right (SPF
+  include Hostinger, DKIM rc1, DMARC p=none, MX Hostinger) and Gmail showed DKIM/DMARC pass earlier, so
+  the message itself was the suspect: HTML only with no plain-text part (a classic spam-score rule),
+  the new design's Google Fonts `<link>` inside the body, no `<head>`, Message-ID from the server.
+- 0.2.2: documents are sent as multipart/alternative (HTML + the plain-text version), as a full HTML
+  document without external stylesheets, with a Message-ID on the site's domain.
+- Test: the Playground helper now keeps the MIME message PHPMailer built; the walk test checks both
+  parts, the Message-ID and no font link. All passed. (A leftover Playground from the previous run
+  still held port 9400; it mounts the same folders, so the test ran the new code; stopped by PID.)
+- Deployed to robotcafe.ca: target proven with a token (deleted after, 404), documents.php then
+  workshop-crm.php, cache cleared; REST: workshop-crm 0.2.2 active; home and gallery 200, no errors.
+- Next for Nicolas: send a quote to a mail-tester.com address for a spam score; ask Jessica to mark the
+  invoice "Not spam". Offered: DMARC p=quarantine (DNS change, needs a yes).
+
 ## How to keep this file
 Add an entry for every change to the site, server, DNS or repo: what, why, and any problem with
 its fix.

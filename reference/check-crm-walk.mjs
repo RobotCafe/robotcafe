@@ -131,6 +131,17 @@ page.once('dialog', (d) => d.accept());
 await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('.wcrm-send')]);
 await check('after send');
 log('SEND NOTICE:', (await page.locator('.notice').first().innerText().catch(() => 'none')).trim());
+{
+	// The message as built (test helper): HTML + plain text, Message-ID on the site, no stylesheet link.
+	const back = page.url();
+	await page.goto(BASE + '/wp-admin/admin-post.php?action=wcrm_test_last_mail');
+	const mime = await page.innerText('body');
+	const want = { 'multipart/alternative': /multipart\/alternative/i, 'text/plain part': /Content-Type: text\/plain/i, 'text/html part': /Content-Type: text\/html/i, 'Message-ID on site': /Message-ID: <[^@>]+@127\.0\.0\.1/i };
+	for (const [k, re] of Object.entries(want)) if (!re.test(mime)) problems.push('mail: missing ' + k);
+	if (/fonts\.googleapis/.test(mime)) problems.push('mail: has a Google Fonts link');
+	log('MAIL CHECK:', Object.keys(want).filter((k) => want[k].test(mime)).join(', '));
+	await page.goto(back);
+}
 await shot('08-quote-after-send');
 
 // 7. Quote -> invoice.

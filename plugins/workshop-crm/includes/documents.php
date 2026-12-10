@@ -141,7 +141,7 @@ function wcrm_mix( $a, $b, $t ) {
 }
 
 /** The document as HTML with inline styles (works in email and in print). $over: see wcrm_doc(). */
-function wcrm_render_doc( $id, array $over = array() ) {
+function wcrm_render_doc( $id, array $over = array(), $fonts_link = true ) {
 	$d    = wcrm_doc( $id, $over );
 	$s    = $d['s'];
 	$r    = $d['r'];
@@ -155,7 +155,7 @@ function wcrm_render_doc( $id, array $over = array() ) {
 	$logo = ! empty( $s['logo'] ) ? wp_get_attachment_image_url( (int) $s['logo'], 'medium' ) : '';
 	ob_start();
 	?>
-<?php if ( $st['fonts'] ) : ?><link rel="stylesheet" href="<?php echo esc_url( $st['fonts'] ); ?>"><?php endif; ?>
+<?php if ( $fonts_link && $st['fonts'] ) : ?><link rel="stylesheet" href="<?php echo esc_url( $st['fonts'] ); ?>"><?php endif; ?>
 <div style="font-family:<?php echo $e( $st['body'] ); ?>;color:<?php echo $e( $st['ink'] ); ?>;background:<?php echo $e( $st['paper'] ); ?>;max-width:720px;margin:0 auto;padding:34px 38px 30px;border-radius:10px;font-size:14px;line-height:1.5;-webkit-print-color-adjust:exact;print-color-adjust:exact">
 	<table role="presentation" style="width:100%;border-collapse:collapse"><tr>
 		<td style="vertical-align:top">
@@ -304,7 +304,21 @@ function wcrm_send_doc( $id ) {
 	}
 	$intro = '<p style="font-family:Arial,Helvetica,sans-serif;font-size:14px">' . nl2br( esc_html( strtok( wcrm_doc_text( $id ), "\n" ) ) ) . '</p>'
 		. '<p style="font-family:Arial,Helvetica,sans-serif;font-size:14px">' . esc_html( 'Quote' === $d['kind'] ? 'Your quote is below. Just reply to this email with any questions, or to go ahead.' : 'Your invoice is below. Just reply to this email with any questions.' ) . '</p><hr style="border:0;border-top:1px solid #e6e1da;margin:16px 0">';
-	$ok    = wp_mail( $to, wcrm_doc_subject( $id ), '<!DOCTYPE html><html><body>' . $intro . wcrm_render_doc( $id ) . '</body></html>', $headers );
+	// A full HTML document (no external stylesheet: spam filters dislike it, and Gmail ignores it)
+	// plus a plain-text version of the same content (HTML-only mail scores as spam).
+	$html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . esc_html( wcrm_doc_subject( $id ) ) . '</title></head>'
+		. '<body style="margin:0;padding:16px;background:#ffffff">' . $intro . wcrm_render_doc( $id, array(), false ) . '</body></html>';
+	$text = wcrm_doc_text( $id );
+	$host = preg_replace( '/^www\./', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+	$alt  = function ( $m ) use ( $text, $host ) {
+		$m->AltBody = $text;
+		if ( $host ) {
+			$m->MessageID = '<' . wp_generate_uuid4() . '@' . $host . '>';
+		}
+	};
+	add_action( 'phpmailer_init', $alt, 5 );
+	$ok = wp_mail( $to, wcrm_doc_subject( $id ), $html, $headers );
+	remove_action( 'phpmailer_init', $alt, 5 );
 	return $ok ? true : 'The server did not accept the email.';
 }
 

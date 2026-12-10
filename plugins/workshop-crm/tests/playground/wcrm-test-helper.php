@@ -24,3 +24,15 @@ $wcrm_test = function () {
 };
 add_action( 'admin_post_nopriv_wcrm_test_lead', $wcrm_test );
 add_action( 'admin_post_wcrm_test_lead', $wcrm_test );
+
+// Keep the last outgoing message as PHPMailer built it (Playground cannot send mail);
+// /wp-admin/admin-post.php?action=wcrm_test_last_mail shows it.
+add_action( 'phpmailer_init', function ( $m ) {
+	$m->preSend(); // Builds the MIME message without sending.
+	update_option( 'wcrm_test_last_mail', $m->getSentMIMEMessage(), false );
+}, 99 );
+add_action( 'admin_post_wcrm_test_last_mail', function () {
+	header( 'Content-Type: text/plain; charset=utf-8' );
+	echo get_option( 'wcrm_test_last_mail', '(none)' ); // phpcs:ignore
+	exit;
+} );
