@@ -12,14 +12,15 @@
  *
  * and the DNS has TXT <selector>._domainkey.<domain> = "v=DKIM1; k=rsa; p=<public key>".
  * The file name can be changed with the 'wcrm_dkim_file' filter. If another plugin already
- * signed the message (e.g. robotcafe-core), nothing is changed.
+ * signed the message (e.g. robotcafe-core), nothing is changed. Mail sent through a sending
+ * service (see wcrm-smtp.php below) is not signed here: the service signs it itself.
  */
 
 defined( 'ABSPATH' ) || exit;
 
 add_action( 'phpmailer_init', function ( $mailer ) {
-	if ( ! empty( $mailer->DKIM_domain ) ) {
-		return; // Already signed by something else.
+	if ( ! empty( $mailer->DKIM_domain ) || wcrm_smtp_service_for( $mailer ) ) {
+		return; // Already signed by something else, or the sending service signs it.
 	}
 	$file = apply_filters( 'wcrm_dkim_file', WP_CONTENT_DIR . '/wcrm-dkim.php' );
 	if ( ! $file || ! is_readable( $file ) ) {
@@ -76,10 +77,27 @@ function wcrm_smtp_address() {
 	return $c ? $c['from'] : '';
 }
 
+/**
+ * True when this message goes through a sending service (the login is not the From address,
+ * e.g. Brevo). Such a service signs with its own DKIM key for the domain and rewrites the body
+ * (tracking pixel, links), which would break a signature added here, so none is added.
+ */
+function wcrm_smtp_service_for( $mailer ) {
+	$c = wcrm_smtp_config();
+	return $c && strtolower( (string) $mailer->From ) === $c['from'] && strtolower( (string) $c['user'] ) !== $c['from'];
+}
+
 add_action( 'phpmailer_init', function ( $mailer ) {
 	$c = wcrm_smtp_config();
 	if ( ! $c || strtolower( (string) $mailer->From ) !== $c['from'] ) {
 		return;
+	}
+	if ( wcrm_smtp_service_for( $mailer ) ) {
+		// Drop a signature another plugin added earlier (robotcafe-core signs at priority 10).
+		$mailer->DKIM_domain         = '';
+		$mailer->DKIM_selector       = '';
+		$mailer->DKIM_private_string = '';
+		$mailer->DKIM_identity       = '';
 	}
 	$port = (int) ( $c['port'] ?? 465 );
 	$mailer->isSMTP();

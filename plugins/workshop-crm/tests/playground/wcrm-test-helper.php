@@ -25,6 +25,23 @@ $wcrm_test = function () {
 add_action( 'admin_post_nopriv_wcrm_test_lead', $wcrm_test );
 add_action( 'admin_post_wcrm_test_lead', $wcrm_test );
 
+// Sign every message at priority 10, as robotcafe-core does on the live site, with a throwaway key
+// the walk makes and posts to admin-post.php?action=wcrm_test_dkim_key (Playground's PHP cannot make
+// keys: no openssl.cnf), so the walk can check the signature is dropped when a sending service sends.
+add_action( 'admin_post_wcrm_test_dkim_key', function () {
+	update_option( 'wcrm_test_dkim_key', wp_unslash( $_POST['key'] ?? '' ), false ); // phpcs:ignore
+	wp_send_json( array( 'dkim' => 'on' ) );
+} );
+add_action( 'phpmailer_init', function ( $m ) {
+	$key = get_option( 'wcrm_test_dkim_key' );
+	if ( $key ) {
+		$m->DKIM_domain         = 'example.com';
+		$m->DKIM_selector       = 'test1';
+		$m->DKIM_private_string = $key;
+		$m->DKIM_identity       = $m->From;
+	}
+}, 10 );
+
 // Keep the last outgoing message as PHPMailer built it (Playground cannot send mail);
 // /wp-admin/admin-post.php?action=wcrm_test_last_mail shows it.
 add_action( 'phpmailer_init', function ( $m ) {

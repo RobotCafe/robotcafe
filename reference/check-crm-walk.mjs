@@ -1,5 +1,6 @@
 // Walk through the Workshop CRM in a local WordPress Playground and take screenshots.
 import { chromium } from 'playwright';
+import { generateKeyPairSync } from 'node:crypto';
 
 const BASE = 'http://127.0.0.1:9400';
 const OUT = process.argv[2];
@@ -127,6 +128,11 @@ await page.fill('input[name="wcrm[extra][0][unit]"]', '');
 await saveRecord();
 
 // 6. Send (Playground has no mail server: expect a clear error notice, not a crash).
+// A throwaway DKIM key for the test helper, which signs like robotcafe-core does on the site.
+{
+	const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 1024, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+	await page.request.post(BASE + '/wp-admin/admin-post.php?action=wcrm_test_dkim_key', { form: { key: privateKey } });
+}
 page.once('dialog', (d) => d.accept());
 await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('.wcrm-send')]);
 await check('after send');
@@ -142,6 +148,8 @@ log('SEND NOTICE:', (await page.locator('.notice').first().innerText().catch(() 
 	log('MAIL CHECK:', Object.keys(want).filter((k) => want[k].test(mime)).join(', '));
 	// No mailbox: the owner's address is the Reply-To, so replies do not bounce.
 	if (!/^Reply-To: .*owner@example\.com/mi.test(mime)) problems.push('mail: no Reply-To to the owner (no SMTP)');
+		// The site's own DKIM signature stays on mail sent by PHP mail.
+		if (!/^DKIM-Signature:/mi.test(mime)) problems.push('mail: no DKIM signature (no SMTP)');
 	// With "Send from" as an SMTP mailbox: no Reply-To (a free-mail Reply-To scores as spam), still a BCC copy.
 	await page.goto(BASE + '/wp-admin/admin-post.php?action=wcrm_test_smtp_on');
 	await page.goto(back);
@@ -154,6 +162,8 @@ log('SEND NOTICE:', (await page.locator('.notice').first().innerText().catch(() 
 	if (/^Reply-To:/mi.test(mime2)) problems.push('mail (SMTP): still has a Reply-To');
 	if (!/^From: .*invoices@/mi.test(mime2)) problems.push('mail (SMTP): From is not the mailbox');
 	if (!/multipart\/alternative/i.test(mime2)) problems.push('mail (SMTP): not multipart');
+		// A sending service signs the mail itself and changes the body, so ours is dropped.
+		if (/^DKIM-Signature:/mi.test(mime2)) problems.push('mail (SMTP service): still has our DKIM signature');
 	log('SMTP MAIL:', (mime2.match(/^(From|Reply-To|To|Bcc):.*$/gmi) || []).join(' | '), '|| NOTE:', replyNote);
 	await page.goto(back);
 }

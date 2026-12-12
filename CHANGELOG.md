@@ -428,8 +428,7 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
   one, 4 real-sounding requests that mention a website, marketing, competitors, free quotes): all
   scored right (pitches 2-7 signs, real ones 0-1). Through the form: the pitch became a Spam lead
   with no client; a real request became a New lead with a client.
-- Hiccup: an inline Python edit lost its backslashes in the shell again (regex , 
-); rewritten
+- Hiccup: an inline Python edit lost its backslashes in the shell again (regex `\b`, `\n`); rewritten
   from a script file and checked for control characters. Lesson: never pass regexes or escapes to
   Python through a bash heredoc here; write a .py file.
 - Nicolas noted the SEO message came before Turnstile was live; chose to deploy the filter anyway as
@@ -438,6 +437,32 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
   admin.php, then workshop-crm.php (CRM first, so the Spam status exists before the form uses it);
   then robotcafe-core.php; cache cleared. REST: robotcafe-core 1.2.0, workshop-crm 0.2.4 active;
   home (with Turnstile) and gallery 200, no PHP errors; CRM admin 200.
+
+### 23. Brevo branding records (Nicolas's yes)
+- Brevo kept robotcafe.ca "Not authenticated": its setup asks for the branding records too (the
+  sender was verified, DMARC green, code and DKIM already public). Added to the robotcafe.ca DNS:
+  CNAME mail -> mail-robotcafe-ca.brand.brevosend.com, r.mail -> mail-robotcafe-ca.r.brand.brevosend.com,
+  img.mail -> mail-robotcafe-ca.img.brand.brevosend.com. Nothing else used those names. Public DNS
+  shows all three; the site (200) and the ImprovMX MX are unchanged.
+- Next for Nicolas: in Brevo, Verify records, then Authenticate domain.
+
+### 24. Our own DKIM signature failed on mail through Brevo; CRM 0.2.5, live (Nicolas's yes)
+- mail-tester 9.3/10: Brevo's brevo1 signature passed, but our rc1 signature (robotcafe-core)
+  failed, because Brevo changes the body after we sign it (tracking pixel, rewritten links).
+  Harmless for DMARC, but a failing signature is noise in every report.
+- CRM 0.2.5 (includes/mail.php): when a message goes through a sending service (SMTP login is not
+  the From address, as with Brevo), the SMTP hook clears any DKIM settings added earlier
+  (robotcafe-core signs at priority 10) and the CRM's own DKIM hook skips it. A mailbox login
+  (login = From) keeps our signature; PHP mail keeps it too.
+- Test: the Playground helper now signs at priority 10 like robotcafe-core, with a throwaway key
+  the walk makes in Node (Playground's PHP cannot make keys: no openssl.cnf). The walk checks a
+  DKIM-Signature on the plain send and none after SMTP is on. Hiccup: a rerun on the same
+  Playground kept SMTP on from the first run; restarted for a clean run. PROBLEMS: none.
+- Brevo tracking pixels (-0.5 on mail-tester): Brevo has no self-serve switch for transactional
+  mail (on request / Enterprise only); "Anonymous email tracking" keeps the pixel. Left as is.
+- Deployed to robotcafe.ca: target proven with a token (deleted, 204); includes/mail.php, then
+  workshop-crm.php; cache cleared. REST: workshop-crm 0.2.5 and robotcafe-core 1.2.0 active;
+  home 200, CRM admin 200.
 
 ## How to keep this file
 Add an entry for every change to the site, server, DNS or repo: what, why, and any problem with
