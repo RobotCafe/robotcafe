@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Robot Café Core
  * Description: Services list, the quote form ([robotcafe_quote]), where quote requests are sent, and the one-page home layout's addresses. Kept separate from the theme so content survives a theme change.
- * Version: 1.0.2
+ * Version: 1.1.0
  * Author: Nicolas de Cosson
  * License: GPL-2.0-or-later
  */
 
 defined( 'ABSPATH' ) || exit;
 
-const ROBOTCAFE_CORE_VERSION = '1.0.2';
+const ROBOTCAFE_CORE_VERSION = '1.1.0';
 
 /* -------------------------------------------------------------------------
  * Services: one item per service on the home page (title, text, picture).
@@ -87,11 +87,71 @@ function robotcafe_quote_to() {
 
 /* -------------------------------------------------------------------------
  * Quote form: [robotcafe_quote]
- * Spam protection without cookies or third parties: a hidden field people never fill, a
- * minimum fill time, and at most 5 messages per hour from one address. No nonce: pages are
- * cached, and a cached nonce expires after a day and would block real visitors.
+ * Spam protection: a hidden field people never fill, a minimum fill time (the start time is
+ * signed, so a bot cannot fake it), at most 5 messages per hour from one address, and Cloudflare
+ * Turnstile ("are you human", usually invisible) when its keys are on the server. No nonce: pages
+ * are cached, and a cached nonce expires after a day and would block real visitors.
+ *
+ * Turnstile keys live outside git, in wp-content/robotcafe-turnstile.php:
+ *   <?php defined( 'ABSPATH' ) || exit; return array( 'site' => '0x...', 'secret' => '0x...' );
+ * No file: no Turnstile (the other checks still apply).
  * ---------------------------------------------------------------------- */
 const ROBOTCAFE_QUOTE_MAX_MB = 10;
+
+/** Turnstile keys (array with 'site' and 'secret'), or false. */
+function robotcafe_turnstile() {
+	static $keys = null;
+	if ( null === $keys ) {
+		$keys = false;
+		$file = apply_filters( 'robotcafe_turnstile_file', WP_CONTENT_DIR . '/robotcafe-turnstile.php' );
+		if ( $file && is_readable( $file ) ) {
+			$k = include $file;
+			if ( is_array( $k ) && ! empty( $k['site'] ) && ! empty( $k['secret'] ) ) {
+				$keys = $k;
+			}
+		}
+	}
+	return $keys;
+}
+
+/** The form's start time, signed so it cannot be faked: "time.signature". */
+function robotcafe_quote_stamp( $t = null ) {
+	$t = null === $t ? time() : (int) $t;
+	return $t . '.' . substr( hash_hmac( 'sha256', 'rc_quote|' . $t, wp_salt( 'nonce' ) ), 0, 16 );
+}
+
+/** Seconds since a signed start time, or -1 if the signature is wrong. */
+function robotcafe_quote_age( $stamp ) {
+	$t = (int) strtok( (string) $stamp, '.' );
+	return $t && hash_equals( robotcafe_quote_stamp( $t ), (string) $stamp ) ? time() - $t : -1;
+}
+
+/** Ask Cloudflare whether the Turnstile answer is good. Network trouble lets the message through. */
+function robotcafe_turnstile_ok( $token ) {
+	$keys = robotcafe_turnstile();
+	if ( ! $keys ) {
+		return true;
+	}
+	if ( '' === $token ) {
+		return false;
+	}
+	$r = wp_remote_post(
+		'https://challenges.cloudflare.com/turnstile/v0/siteverify',
+		array(
+			'timeout' => 10,
+			'body'    => array(
+				'secret'   => $keys['secret'],
+				'response' => $token,
+				'remoteip' => (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ),
+			),
+		)
+	);
+	if ( is_wp_error( $r ) || 200 !== (int) wp_remote_retrieve_response_code( $r ) ) {
+		return true; // Cloudflare unreachable: do not lose a real request; the other checks still ran.
+	}
+	$j = json_decode( wp_remote_retrieve_body( $r ), true );
+	return ! empty( $j['success'] );
+}
 
 /** File types the quote form accepts (emailed only, never published). */
 function robotcafe_quote_file_types() {
@@ -105,16 +165,25 @@ add_shortcode( 'robotcafe_quote', function () {
 		echo '<p class="rc-form-msg" role="status">Thanks! Your message is on its way. We usually reply within a couple of days.</p>';
 	} elseif ( 'error' === $status ) {
 		echo '<p class="rc-form-msg rc-form-err" role="alert">Sorry, the message could not be sent. Please check your name, email and message, and try again.</p>';
+	} elseif ( 'human' === $status ) {
+		echo '<p class="rc-form-msg rc-form-err" role="alert">Sorry, we could not confirm you are a person. Please wait for the check above the Send button to finish (or tick its box), then send again. Your browser may need to allow challenges.cloudflare.com.</p>';
+	}
+	$keys = robotcafe_turnstile();
+	if ( $keys ) {
+		wp_enqueue_script( 'cf-turnstile', 'https://challenges.cloudflare.com/turnstile/v0/api.js', array(), null, array( 'in_footer' => true, 'strategy' => 'defer' ) ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
 	}
 	?>
 	<form class="rc-quote" method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 		<input type="hidden" name="action" value="robotcafe_quote">
-		<input type="hidden" name="rc_t" value="<?php echo esc_attr( time() ); ?>">
+		<input type="hidden" name="rc_t" value="<?php echo esc_attr( robotcafe_quote_stamp() ); ?>">
 		<p><label for="rc-name">Name</label><input id="rc-name" type="text" name="rc_name" required maxlength="100" autocomplete="name"></p>
 		<p><label for="rc-email">Email</label><input id="rc-email" type="email" name="rc_email" required maxlength="200" autocomplete="email"></p>
 		<p><label for="rc-message">Message</label><textarea id="rc-message" name="rc_message" required rows="6" maxlength="5000" placeholder="What would you like made? Material, size, quantity, deadline: anything you know so far."></textarea></p>
 		<p class="rc-file"><label for="rc-file">Attach a file <span>(optional)</span></label><input id="rc-file" type="file" name="rc_file" accept="<?php echo esc_attr( '.' . implode( ',.', array_keys( robotcafe_quote_file_types() ) ) ); ?>"><small>Logo, sketch, photo or design file (<?php echo esc_html( strtoupper( implode( ', ', array_keys( robotcafe_quote_file_types() ) ) ) ); ?>), up to <?php echo (int) ROBOTCAFE_QUOTE_MAX_MB; ?> MB.</small></p>
 		<p class="rc-hp" aria-hidden="true"><label>Leave this empty <input type="text" name="rc_website" tabindex="-1" autocomplete="off"></label></p>
+		<?php if ( $keys ) : ?>
+		<div class="cf-turnstile rc-turnstile" data-sitekey="<?php echo esc_attr( $keys['site'] ); ?>" data-theme="auto" data-size="flexible"></div>
+		<?php endif; ?>
 		<p><button type="submit">Send request</button></p>
 	</form>
 	<?php
@@ -132,10 +201,15 @@ function robotcafe_quote_handle() {
 	$mail = sanitize_email( wp_unslash( $_POST['rc_email'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
 	$msg  = sanitize_textarea_field( wp_unslash( $_POST['rc_message'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
 	$hp   = (string) ( $_POST['rc_website'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
-	$t    = (int) ( $_POST['rc_t'] ?? 0 ); // phpcs:ignore WordPress.Security.NonceVerification
+	$age  = robotcafe_quote_age( wp_unslash( $_POST['rc_t'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
 	// Bots: pretend success so they learn nothing.
-	if ( '' !== $hp || ( time() - $t ) < 3 ) {
+	if ( '' !== $hp || $age < 3 ) {
 		$go( 'sent' );
+	}
+	// Turnstile: always say so, so a real person (slow check, blocked script) knows to retry.
+	$token = sanitize_text_field( wp_unslash( $_POST['cf-turnstile-response'] ?? '' ) ); // phpcs:ignore WordPress.Security.NonceVerification
+	if ( ! robotcafe_turnstile_ok( $token ) ) {
+		$go( 'human' );
 	}
 	if ( '' === $name || ! is_email( $mail ) || '' === $msg ) {
 		$go( 'error' );

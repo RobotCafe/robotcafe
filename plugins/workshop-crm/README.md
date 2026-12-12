@@ -81,7 +81,8 @@ you already have.
 **Business**
 - Business name, tagline, your email, phone, address: printed at the top of quotes and invoices.
 - **Send from**: the address clients see (e.g. `invoices@robotcafe.ca`). It must be on the
-  website's own domain so the email is not treated as spam. No mailbox is needed: replies go to
+  website's own domain so the email is not treated as spam. Best is a real mailbox with that
+  address that the CRM sends through (section 4), set to forward to you. Without one, replies go to
   your email.
 - **Number prefix**: `RC` gives `RC-Q-2026-001` and `RC-2026-001`.
 - Quote valid for (days), quote terms, invoice due days (0 = on pickup), invoice terms.
@@ -142,6 +143,39 @@ can land in spam. The fix is a **DKIM signature**:
 
 Check: send yourself a test, open it in Gmail, ⋮ > **Show original**: DKIM and DMARC should
 say PASS.
+
+### Mail that reaches the inbox: send through a real mailbox
+
+DKIM alone passes DMARC, but stricter filters still dislike mail from the shared relay: its
+envelope sender is the server's address (no MX, SPF not on your domain), its IP is sometimes on
+a blocklist, and a Reply-To on Gmail under a From on your domain looks forged (SpamAssassin
+FREEMAIL_FORGED_REPLYTO). A mail-tester.com test of an invoice scored **2.6/10** that way.
+
+The fix is to send through a mailbox on your domain:
+
+1. hPanel > Emails: create the mailbox for the **Send from** address (e.g. `invoices@robotcafe.ca`)
+   and set it to forward a copy to your own email (so client replies reach you).
+2. On the server, outside the plugin and never in git, create `wp-content/wcrm-smtp.php`:
+   ```php
+   <?php defined( 'ABSPATH' ) || exit;
+   return array( 'host' => 'smtp.hostinger.com', 'port' => 465,
+       'user' => 'invoices@robotcafe.ca', 'pass' => 'the mailbox password' );
+   ```
+3. From then on, mail whose From is that address goes through the mailbox, with no Reply-To
+   (replies land in the mailbox and are forwarded to you). You still get a BCC copy. The note under
+   "Save and send to client" says where replies go.
+4. Test again on mail-tester.com: aim for 9/10 or more.
+
+No paid mailbox? Use a free sending service instead (Robot Café uses **Brevo**, 300 emails a day
+free): verify the domain in Brevo (DNS records it gives), make an SMTP key, and write the file
+with the service's login plus the From address:
+```php
+<?php defined( 'ABSPATH' ) || exit;
+return array( 'host' => 'smtp-relay.brevo.com', 'port' => 587,
+    'user' => 'xxxx@smtp-brevo.com', 'pass' => 'the SMTP key', 'from' => 'invoices@robotcafe.ca' );
+```
+For replies to that address without a mailbox, a free forwarder (e.g. ImprovMX) sends them on to
+you; it needs the domain's MX records pointed at it.
 
 ---
 

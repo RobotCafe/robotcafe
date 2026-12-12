@@ -156,7 +156,7 @@ function wcrm_settings_page() {
 				$field( 'phone', 'Phone' );
 				$field( 'address', 'Address', 'textarea', 'Optional. Shown on documents.' );
 				$field( 'website', 'Website', 'url' );
-				$field( 'from_email', 'Send from', 'email', 'The address clients see as the sender. It must be on this site\'s domain so the mail passes spam checks; no mailbox is needed because replies go to your email.' );
+				$field( 'from_email', 'Send from', 'email', 'The address clients see as the sender. It must be on this site\'s domain so the mail passes spam checks; best is a real mailbox with that address, sent through it (see the manual: Mail that reaches the inbox), forwarding replies to you. Without one, replies go to your email.' );
 				$field( 'prefix', 'Number prefix', 'text', 'Quotes are numbered PREFIX-Q-2026-001, invoices PREFIX-2026-001.' );
 				$field( 'quote_valid_days', 'Quote valid for (days)', 'number' );
 				$field( 'quote_terms', 'Quote terms', 'textarea', 'One per line. Calculator notes (e.g. customer-supplied material) are added automatically.' );

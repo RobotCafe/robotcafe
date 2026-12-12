@@ -4,7 +4,8 @@
  * browser), the email sent to the client, and a plain-text version for "Open in Gmail".
  *
  * Sending: From "<business> <from_email>" (on the site's domain, so it passes spam checks),
- * Reply-To the owner's email, BCC the owner. "Open in Gmail" instead opens a Gmail draft in the
+ * Reply-To the owner's email unless from_email is a mailbox sent through SMTP (see mail.php and
+ * wcrm_reply_to_owner()), BCC the owner. "Open in Gmail" instead opens a Gmail draft in the
  * owner's own account to send personally (attach the PDF from the print view).
  */
 
@@ -299,7 +300,9 @@ function wcrm_send_doc( $id ) {
 		$headers[] = 'From: ' . wcrm_header_name( $s['business_name'] ) . ' <' . $s['from_email'] . '>';
 	}
 	if ( is_email( $s['owner_email'] ) ) {
-		$headers[] = 'Reply-To: ' . wcrm_header_name( $s['business_name'] ) . ' <' . $s['owner_email'] . '>';
+		if ( wcrm_reply_to_owner( $s ) ) {
+			$headers[] = 'Reply-To: ' . wcrm_header_name( $s['business_name'] ) . ' <' . $s['owner_email'] . '>';
+		}
 		$headers[] = 'Bcc: ' . $s['owner_email'];
 	}
 	$intro = '<p style="font-family:Arial,Helvetica,sans-serif;font-size:14px">' . nl2br( esc_html( strtok( wcrm_doc_text( $id ), "\n" ) ) ) . '</p>'
@@ -320,6 +323,22 @@ function wcrm_send_doc( $id ) {
 	$ok = wp_mail( $to, wcrm_doc_subject( $id ), $html, $headers );
 	remove_action( 'phpmailer_init', $alt, 5 );
 	return $ok ? true : 'The server did not accept the email.';
+}
+
+/**
+ * Whether client replies are pointed at the owner's email with a Reply-To header.
+ * A Reply-To on a free-mail domain (Gmail etc.) under a From on the site's domain is a strong spam
+ * signal (SpamAssassin FREEMAIL_FORGED_REPLYTO, 2.5 points). So when the From address is a real
+ * mailbox sent through SMTP, there is no Reply-To: replies land in that mailbox (forward it to
+ * yourself). Without a mailbox the Reply-To stays, or replies would bounce.
+ */
+function wcrm_reply_to_owner( $s ) {
+	$from  = strtolower( (string) $s['from_email'] );
+	$owner = strtolower( (string) $s['owner_email'] );
+	if ( ! is_email( $owner ) || $owner === $from ) {
+		return false;
+	}
+	return ! ( $from && $from === wcrm_smtp_address() );
 }
 
 /** A name safe for an email header. */

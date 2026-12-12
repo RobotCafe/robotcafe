@@ -346,6 +346,72 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
 - Next for Nicolas: send a quote to a mail-tester.com address for a spam score; ask Jessica to mark the
   invoice "Not spam". Offered: DMARC p=quarantine (DNS change, needs a yes).
 
+### 20. mail-tester score 2.6/10; CRM 0.2.3 sends through Brevo; DNS for Brevo and ImprovMX; live
+- Nicolas sent invoice RC-2026-002 to mail-tester.com: 2.6/10. DKIM (rc1), SPF and DMARC all
+  pass. Lost points: Reply-To on Gmail under a robotcafe.ca From (FREEMAIL_FORGED_REPLYTO, 2.5); the
+  envelope sender is noreply@srv943.main-hosting.eu, which has no MX (-3) and is "not fully
+  authenticated" (-3); the MailChannels relay IP 23.83.217.15 is on SpamCop (-1 to -1.2); no
+  List-Unsubscribe (-0.5, normal for an invoice).
+- The envelope sender cannot be changed through PHP mail (tried in robotcafe-core 1.0.1), and no
+  Hostinger mail order shows for robotcafe.ca in the API, so there is no mailbox yet.
+- 0.2.3: optional SMTP sending through a mailbox, enabled by `wp-content/wcrm-smtp.php` (outside
+  git), for mail whose From is that mailbox. The Return-Path then becomes robotcafe.ca and the mail
+  leaves through Hostinger's mail servers, not the shared relay. With SMTP on, no Reply-To is sent
+  (replies land in the mailbox); without it the Reply-To stays so replies don't bounce. Settings
+  text, send-box note and manual updated.
+- Test: walk test with a test switch that fakes the mailbox (closed local port): first send has the
+  owner as Reply-To, second has no Reply-To, From is the mailbox, still multipart. All passed. (Again
+  an older Playground still held port 9400 with the same mounts; the SMTP checks prove it ran the new
+  code; both stopped by PID.)
+- A Hostinger mailbox is not free. A plugin cannot be a mail server on shared hosting (outgoing mail
+  is forced through the shared relay, and a new IP has no reputation anyway). Nicolas chose Brevo
+  (free tier, 300/day) for sending, with a free forwarder (ImprovMX) for replies to invoices@.
+- The SMTP file now takes a separate login: 'user' (e.g. xxxx@smtp-brevo.com) and 'from' (the From
+  address it applies to). Walk test rerun with a separate fake login: all passed.
+- Nicolas made the Brevo account (SMTP key and login in .env) and set up ImprovMX.
+- DNS on robotcafe.ca (Nicolas's yes; zone backed up first in
+  `content/dns/hostinger_robotcafe_zone_backup_2026-12-10.json`): TXT @ gains
+  `brevo-code:38e2d53b...` next to the SPF; CNAME brevo1/brevo2._domainkey -> b1/b2.robotcafe-ca.dkim.brevo.com;
+  MX replaced: Hostinger -> 10 mx1.improvmx.com, 20 mx2.improvmx.com. Not added at first: Brevo's DMARC
+  variant (added later, see below) and the branding CNAMEs (mail, r.mail,
+  img.mail: only for marketing campaigns). Public DNS (8.8.8.8) shows all of it.
+- Deployed CRM 0.2.3 to robotcafe.ca: target proven with a token (deleted, 204); mail.php,
+  documents.php, admin.php, settings.php, README.md, then workshop-crm.php; `wp-content/wcrm-smtp.php`
+  built from .env (Brevo host/port/login/key, from invoices@robotcafe.ca; local copy deleted, not
+  reachable over the web: 404). Cache cleared. REST: workshop-crm 0.2.3 active; home and gallery 200.
+  Hiccup: the first try to build the key file failed (shell ate backslashes in an inline Python
+  script); rebuilt from a script file before uploading. Mail kept working the old way in between.
+- Brevo: sender "Robot Café <invoices@robotcafe.ca>" added and verified.
+  Brevo flagged DMARC "rua tag missing", so (Nicolas's ok) _dmarc is
+  now `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com`: same policy, plus daily reports to Brevo.
+- Next for Nicolas: wait for robotcafe.ca to show authenticated in Brevo; then send a quote to a new
+  mail-tester.com address.
+
+### 21. Bot spam through the quote form; robotcafe-core 1.1.0 (Turnstile), theme 1.0.3, live (Nicolas's yes)
+- Nicolas: bot spam is getting through. The form already had a honeypot, a 3-second minimum and 5
+  per hour per IP, but the start time came from the form itself, so a bot could fake it.
+- Also asked: no unsubscribe link is needed in quotes/invoices (one-to-one business mail, not bulk;
+  mail-tester's -0.5 for it can be ignored). Brevo's Domains tab shows whether robotcafe.ca is
+  authenticated; the proof is DKIM d=robotcafe.ca s=brevo1 in a received message.
+- robotcafe-core 1.1.0: the start time is signed (HMAC with the site's salt), so it can't be faked;
+  Cloudflare Turnstile (free, usually invisible, no DNS change) when `wp-content/robotcafe-turnstile.php`
+  holds the keys (outside git; keys in .env). The server checks each answer with Cloudflare; a failed
+  or missing answer shows "could not confirm you are a person" so a real visitor can retry; if
+  Cloudflare can't be reached the request goes through (the other checks still apply). The script
+  loads only on pages with the form. Theme 1.0.3: spacing for the widget.
+- Test (Playground with Cloudflare's public test keys; temporary helper in the scratchpad, not in the
+  repo): no keys -> no widget, lead made; faked timer -> silently dropped; passing keys -> widget,
+  token, lead made; failing secret -> the retry message, no lead. All passed. (Playground has no mail
+  server, so "error" after a good send is expected there; leads were counted instead.)
+- Note: Turnstile is a Cloudflare service; mention it in the privacy policy if the site has one.
+- Deployed to robotcafe.ca: target proven with a token in plugins/robotcafe-core (deleted, 204);
+  `wp-content/robotcafe-turnstile.php` built from .env (local copy deleted; over the web it returns
+  an empty page, as does wcrm-smtp.php); theme style.css; robotcafe-core.php; cache cleared. REST:
+  robotcafe-core 1.1.0, workshop-crm 0.2.3, theme robotcafe 1.0.3, all active; home and gallery 200,
+  no PHP errors. Live page: signed timer and the Turnstile widget with the real site key; a headless
+  browser got "Verify you are human" (the check working on a bot; a bad key would show an error).
+  The widget follows the visitor's light/dark setting, so it can look light on the dark form.
+
 ## How to keep this file
 Add an entry for every change to the site, server, DNS or repo: what, why, and any problem with
 its fix.

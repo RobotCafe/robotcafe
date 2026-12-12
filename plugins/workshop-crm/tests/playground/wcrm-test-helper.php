@@ -36,3 +36,19 @@ add_action( 'admin_post_wcrm_test_last_mail', function () {
 	echo get_option( 'wcrm_test_last_mail', '(none)' ); // phpcs:ignore
 	exit;
 } );
+
+// /wp-admin/admin-post.php?action=wcrm_test_smtp_on pretends the "Send from" address is an SMTP
+// mailbox (fake server on a closed local port, so sending fails at once; the message is still kept).
+add_filter( 'wcrm_smtp_file', function ( $file ) {
+	if ( ! get_option( 'wcrm_test_smtp' ) ) {
+		return $file;
+	}
+	$f = WP_CONTENT_DIR . '/wcrm-test-smtp.php';
+	$s = wcrm_settings();
+	file_put_contents( $f, "<?php return array( 'host' => '127.0.0.1', 'port' => 2, 'user' => 'login@smtp.example', 'pass' => 'x', 'from' => " . var_export( $s['from_email'], true ) . " );" ); // phpcs:ignore
+	return $f;
+} );
+add_action( 'admin_post_wcrm_test_smtp_on', function () {
+	update_option( 'wcrm_test_smtp', 1, false );
+	wp_send_json( array( 'smtp' => 'on' ) );
+} );

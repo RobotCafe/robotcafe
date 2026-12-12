@@ -140,6 +140,21 @@ log('SEND NOTICE:', (await page.locator('.notice').first().innerText().catch(() 
 	for (const [k, re] of Object.entries(want)) if (!re.test(mime)) problems.push('mail: missing ' + k);
 	if (/fonts\.googleapis/.test(mime)) problems.push('mail: has a Google Fonts link');
 	log('MAIL CHECK:', Object.keys(want).filter((k) => want[k].test(mime)).join(', '));
+	// No mailbox: the owner's address is the Reply-To, so replies do not bounce.
+	if (!/^Reply-To: .*owner@example\.com/mi.test(mime)) problems.push('mail: no Reply-To to the owner (no SMTP)');
+	// With "Send from" as an SMTP mailbox: no Reply-To (a free-mail Reply-To scores as spam), still a BCC copy.
+	await page.goto(BASE + '/wp-admin/admin-post.php?action=wcrm_test_smtp_on');
+	await page.goto(back);
+	page.once('dialog', (d) => d.accept());
+	await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.click('.wcrm-send')]);
+	await check('after SMTP send');
+	const replyNote = (await page.locator('.wcrm-send').locator('xpath=../following-sibling::p[1]').innerText()).trim();
+	await page.goto(BASE + '/wp-admin/admin-post.php?action=wcrm_test_last_mail');
+	const mime2 = await page.innerText('body');
+	if (/^Reply-To:/mi.test(mime2)) problems.push('mail (SMTP): still has a Reply-To');
+	if (!/^From: .*invoices@/mi.test(mime2)) problems.push('mail (SMTP): From is not the mailbox');
+	if (!/multipart\/alternative/i.test(mime2)) problems.push('mail (SMTP): not multipart');
+	log('SMTP MAIL:', (mime2.match(/^(From|Reply-To|To|Bcc):.*$/gmi) || []).join(' | '), '|| NOTE:', replyNote);
 	await page.goto(back);
 }
 await shot('08-quote-after-send');

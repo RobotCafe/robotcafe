@@ -457,7 +457,7 @@ function wcrm_box_send( $post ) {
 	$email  = wcrm_get( $client, 'email' );
 	$s      = wcrm_settings();
 	echo '<p><button type="submit" name="wcrm_do" value="send" class="button button-primary wcrm-send"' . ( $email ? '' : ' disabled' ) . ' data-confirm="' . esc_attr( 'Save and email this ' . $kind . ' to ' . $email . '?' ) . '">Save and send to client</button></p>';
-	echo '<p class="description">' . ( $email ? 'To ' . esc_html( $email ) . ', from ' . esc_html( $s['from_email'] ) . '. Replies go to ' . esc_html( $s['owner_email'] ) . ', and you get a copy.' : 'The client has no email address.' ) . '</p>';
+	echo '<p class="description">' . ( $email ? 'To ' . esc_html( $email ) . ', from ' . esc_html( $s['from_email'] ) . '. Replies go to ' . esc_html( wcrm_reply_to_owner( $s ) ? $s['owner_email'] : $s['from_email'] ) . ', and you get a copy.' : 'The client has no email address.' ) . '</p>';
 	echo '<p><a class="button" target="_blank" rel="noopener" href="' . esc_url( wcrm_gmail_url( $id ) ) . '">Open in Gmail</a> <a class="button" target="_blank" href="' . esc_url( wcrm_print_url( $id ) ) . '">Print / PDF</a></p>';
 	echo '<p class="description">Gmail opens a draft in your own account to send personally; save the PDF from Print and attach it. Save changes here first.</p>';
 	$sent = wcrm_get( $id, 'sent_at' );

@@ -3,7 +3,7 @@ Theme Name: Robot Café
 Theme URI: https://robotcafe.ca
 Author: Nicolas de Cosson
 Description: Custom fabrication studio theme: warm plywood paper, a faint blueprint grid, a laser cursor, engraved headings and the Robot Café robot. Settings: Appearance > Customize > Robot Café design. Guide: Appearance > Design guide.
-Version: 1.0.2
+Version: 1.0.3
 Requires at least: 6.4
 Requires PHP: 8.0
 License: GPL-2.0-or-later
@@ -171,6 +171,7 @@ body:not(.home) main { padding-top: 68px; }
 .contact-grid.has-map { grid-template-columns: 1.1fr 1fr; align-items: start; }
 .contact .entry-content > p { color: var(--muted); }
 .rc-quote { margin-top: 26px; }
+.rc-quote .rc-turnstile { margin: 4px 0 14px; min-height: 65px; }
 .rc-quote p { margin: 0 0 16px; }
 .rc-quote label { display: block; font: 600 .8rem/1 var(--head); letter-spacing: .12em; text-transform: uppercase; margin-bottom: 8px; color: rgb(255 255 255 / .8); }
 .rc-quote input, .rc-quote textarea {

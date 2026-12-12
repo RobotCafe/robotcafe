@@ -37,3 +37,57 @@ add_action( 'phpmailer_init', function ( $mailer ) {
 		$mailer->DKIM_identity       = $mailer->From;
 	}
 }, 20 ); // After site plugins at the default priority.
+
+/*
+ * Optional: send through SMTP (a mailbox on the site's domain, or a sending service such as Brevo
+ * or SMTP2GO) instead of the host's PHP mail.
+ * On shared hosting PHP mail leaves through a shared relay, with the server's own address as the
+ * envelope sender (no MX, SPF not aligned) and a relay IP that blocklists sometimes list. Through
+ * the mailbox, the Return-Path is the site's domain and SPF aligns. Enabled by a file outside the
+ * plugin and outside git:
+ *
+ *   wp-content/wcrm-smtp.php
+ *   <?php defined( 'ABSPATH' ) || exit; return array( 'host' => 'smtp-relay.brevo.com', 'port' => 587,
+ *       'user' => 'xxxx@smtp-brevo.com', 'pass' => '...', 'from' => 'invoices@example.com' );
+ *
+ * 'from' is the address this applies to; leave it out when the login is that address (a mailbox).
+ * Only mail whose From is that address is sent this way. The file name can be changed
+ * with the 'wcrm_smtp_file' filter.
+ */
+function wcrm_smtp_config() {
+	static $cfg = null;
+	if ( null === $cfg ) {
+		$cfg  = false;
+		$file = apply_filters( 'wcrm_smtp_file', WP_CONTENT_DIR . '/wcrm-smtp.php' );
+		if ( $file && is_readable( $file ) ) {
+			$c = include $file;
+			if ( is_array( $c ) && ! empty( $c['host'] ) && ! empty( $c['user'] ) && ! empty( $c['pass'] ) ) {
+				$c['from'] = strtolower( (string) ( $c['from'] ?? $c['user'] ) );
+				$cfg       = is_email( $c['from'] ) ? $c : false;
+			}
+		}
+	}
+	return $cfg;
+}
+
+/** The From address that is sent through SMTP; '' if none. */
+function wcrm_smtp_address() {
+	$c = wcrm_smtp_config();
+	return $c ? $c['from'] : '';
+}
+
+add_action( 'phpmailer_init', function ( $mailer ) {
+	$c = wcrm_smtp_config();
+	if ( ! $c || strtolower( (string) $mailer->From ) !== $c['from'] ) {
+		return;
+	}
+	$port = (int) ( $c['port'] ?? 465 );
+	$mailer->isSMTP();
+	$mailer->Host       = $c['host'];
+	$mailer->Port       = $port;
+	$mailer->SMTPAuth   = true;
+	$mailer->Username   = $c['user'];
+	$mailer->Password   = $c['pass'];
+	$mailer->SMTPSecure = $c['secure'] ?? ( 465 === $port ? 'ssl' : 'tls' );
+	$mailer->Sender     = $c['from']; // A mailbox keeps it; a sending service uses its own bounce address.
+}, 15 );
