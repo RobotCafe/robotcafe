@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Workshop CRM
  * Description: Leads, quotes and invoices for a small workshop. Quote requests become leads; a lead becomes a quote (built with a pricing calculator), a quote becomes an invoice, an invoice is marked paid. Calculators are pluggable: laser and 3D printing are built in, others can be dropped into wp-content/workshop-crm-calculators/.
- * Version:           0.2.3
+ * Version:           0.2.4
  * Author: Nicolas de Cosson
  * License: GPL-2.0-or-later
  * Requires PHP: 8.0
@@ -10,7 +10,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const WCRM_VERSION = '0.2.3';
+const WCRM_VERSION = '0.2.4';
 define( 'WCRM_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WCRM_URL', plugin_dir_url( __FILE__ ) );
 

@@ -612,7 +612,7 @@ add_action( 'save_post', function ( $id, $post ) {
 		wcrm_set( $id, 'email', sanitize_email( $in['email'] ?? '' ) );
 		wcrm_set( $id, 'message', sanitize_textarea_field( $in['message'] ?? '' ) );
 		wcrm_set( $id, 'status', array_key_exists( $in['status'] ?? '', wcrm_statuses( $type ) ) ? $in['status'] : 'new' );
-		if ( ! (int) wcrm_get( $id, 'client_id' ) && ( wcrm_get( $id, 'email' ) || wcrm_get( $id, 'name' ) ) ) {
+		if ( 'spam' !== wcrm_get( $id, 'status' ) && ! (int) wcrm_get( $id, 'client_id' ) && ( wcrm_get( $id, 'email' ) || wcrm_get( $id, 'name' ) ) ) {
 			wcrm_set( $id, 'client_id', wcrm_client_for( wcrm_get( $id, 'name' ), wcrm_get( $id, 'email' ), wcrm_get( $id, 'phone' ) ) );
 		}
 		if ( ! wcrm_get( $id, 'source' ) ) {

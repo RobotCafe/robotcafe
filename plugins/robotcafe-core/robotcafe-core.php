@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Robot Café Core
  * Description: Services list, the quote form ([robotcafe_quote]), where quote requests are sent, and the one-page home layout's addresses. Kept separate from the theme so content survives a theme change.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Author: Nicolas de Cosson
  * License: GPL-2.0-or-later
  */
 
 defined( 'ABSPATH' ) || exit;
 
-const ROBOTCAFE_CORE_VERSION = '1.1.0';
+const ROBOTCAFE_CORE_VERSION = '1.2.0';
 
 /* -------------------------------------------------------------------------
  * Services: one item per service on the home page (title, text, picture).
@@ -95,6 +95,11 @@ function robotcafe_quote_to() {
  * Turnstile keys live outside git, in wp-content/robotcafe-turnstile.php:
  *   <?php defined( 'ABSPATH' ) || exit; return array( 'site' => '0x...', 'secret' => '0x...' );
  * No file: no Turnstile (the other checks still apply).
+ *
+ * Sales pitches typed by people (SEO, marketing, "I reviewed your website") pass every check
+ * above, so the wording is screened too: two or more signs and the request is not emailed. With
+ * the CRM it is kept as a lead with status Spam (no client record made), so a real customer caught
+ * by mistake can still be found; change the status to New to treat it as a normal lead.
  * ---------------------------------------------------------------------- */
 const ROBOTCAFE_QUOTE_MAX_MB = 10;
 
@@ -151,6 +156,40 @@ function robotcafe_turnstile_ok( $token ) {
 	}
 	$j = json_decode( wp_remote_retrieve_body( $r ), true );
 	return ! empty( $j['success'] );
+}
+
+/**
+ * Signs that a message is a sales pitch or spam: a list of the ones found (empty = looks fine).
+ * Each sign counts once. Change the list with the 'robotcafe_quote_spam_signs' filter
+ * (label => regular expression).
+ */
+function robotcafe_quote_spam_signs( $name, $mail, $msg ) {
+	$signs = apply_filters(
+		'robotcafe_quote_spam_signs',
+		array(
+			'SEO'                    => '/\bs\.?e\.?o\b|search engine/i',
+			'Google ranking'         => '/\b(google|search)\s+(rank\w*|visibility|first page|page one|results)|first page of google|rank\w* (higher|on google)/i',
+			'organic traffic'        => '/\borganic\s+(search|traffic|growth|reach)/i',
+			'backlinks'              => '/\bback-?links?\b|guest post/i',
+			'website services'       => '/\b(web\s?site|site)\s+(traffic|redesign|audit|analysis|revamp|speed)|\bweb (design|development) (services|agency|team)/i',
+			'marketing'              => '/\b(digital|social media|online|email) marketing|marketing (agency|services|strategy)|lead generation|more (leads|clients|traffic)\b/i',
+			'reviewed your website'  => '/\b(i|we)\s+(have\s+)?(reviewed|analy[sz]ed|audited|checked|went through|came across|noticed)\s+(your|ur)\s+(web\s?site|site)/i',
+			'competitors'            => '/\bcompetitors?\b/i',
+			'no-obligation offer'    => '/\bno[- ]obligation|\bfree (audit|analysis|report|consultation|trial)\b/i',
+			'apps and outsourcing'   => '/\b(mobile )?app development|\boutsourc\w*|\bvirtual assistant/i',
+			'money or crypto'        => '/\b(crypto\w*|bitcoin|forex|casino|loan offer|investment opportunity|business funding)\b/i',
+			'reply prompt'           => '/\bunsubscribe\b|reply (with )?["\']?(yes|stop|interested)\b|would you like (to see|me to send)/i',
+			'several links'          => '/(https?:\/\/|www\.).*(https?:\/\/|www\.)/is',
+		)
+	);
+	$text  = $name . "\n" . $mail . "\n" . $msg;
+	$found = array();
+	foreach ( $signs as $label => $re ) {
+		if ( @preg_match( $re, $text ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors
+			$found[] = $label;
+		}
+	}
+	return $found;
 }
 
 /** File types the quote form accepts (emailed only, never published). */
@@ -238,6 +277,29 @@ function robotcafe_quote_handle() {
 			$attach[] = $tmpdir . '/' . $fname;
 			$note     = "\nAttached: $fname (" . size_format( (int) $f['size'] ) . ')';
 		}
+	}
+
+	// Sales pitches: no email; kept in the CRM as Spam (if active) in case it was a real customer.
+	$signs = robotcafe_quote_spam_signs( $name, $mail, $msg );
+	if ( count( $signs ) >= 2 ) {
+		if ( function_exists( 'wcrm_capture_lead' ) ) {
+			wcrm_capture_lead(
+				array(
+					'name'    => $name,
+					'email'   => $mail,
+					'message' => $msg . "\n\n[Held as spam: " . implode( ', ', $signs ) . '. Change the status to New if this is a real request.]',
+					'source'  => 'Quote form on the website (held as spam)',
+					'status'  => 'spam',
+				)
+			);
+		}
+		foreach ( $attach as $p ) {
+			wp_delete_file( $p );
+		}
+		if ( $tmpdir ) {
+			@rmdir( $tmpdir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
+		}
+		$go( 'sent' );
 	}
 
 	// Workshop CRM (if active): save the request as a lead, with its file, and link to it.

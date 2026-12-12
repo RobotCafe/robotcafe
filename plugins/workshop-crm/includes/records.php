@@ -15,7 +15,7 @@ const WCRM_TYPES = array( 'wcrm_client', 'wcrm_lead', 'wcrm_quote', 'wcrm_invoic
 
 function wcrm_statuses( $type ) {
 	$all = array(
-		'wcrm_lead'    => array( 'new' => 'New', 'contacted' => 'Contacted', 'quoted' => 'Quoted', 'won' => 'Won', 'lost' => 'Lost' ),
+		'wcrm_lead'    => array( 'new' => 'New', 'contacted' => 'Contacted', 'quoted' => 'Quoted', 'won' => 'Won', 'lost' => 'Lost', 'spam' => 'Spam' ),
 		'wcrm_quote'   => array( 'draft' => 'Draft', 'sent' => 'Sent', 'accepted' => 'Accepted', 'declined' => 'Declined', 'invoiced' => 'Invoiced' ),
 		'wcrm_invoice' => array( 'draft' => 'Draft', 'sent' => 'Sent', 'paid' => 'Paid', 'void' => 'Void' ),
 	);

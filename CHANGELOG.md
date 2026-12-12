@@ -412,6 +412,33 @@ into a skill. No passwords or tokens here. The gianteye.ca migration record is i
   browser got "Verify you are human" (the check working on a bot; a bad key would show an error).
   The widget follows the visitor's light/dark setting, so it can look light on the dark form.
 
+### 22. SEO sales pitch through the form; robotcafe-core 1.2.0 + CRM 0.2.4 (spam wording), live (Nicolas's yes)
+- Nicolas got an "I reviewed your website ... SEO opportunities ... no-obligation analysis" message.
+  Such pitches are typed by people (or bots that pass as people) and have no links, so Turnstile
+  and link rules don't stop them.
+- robotcafe-core 1.2.0: the message is screened for signs of a pitch (SEO, Google ranking, organic
+  traffic, backlinks, website services, marketing, "I reviewed your website", competitors,
+  no-obligation offers, apps/outsourcing, money/crypto, reply prompts, several links). Two or more
+  signs: no email; the visitor sees the usual "Thanks". The list can be changed with the
+  `robotcafe_quote_spam_signs` filter.
+- Workshop CRM 0.2.4: lead status "Spam". Held messages are kept as Spam leads, with the signs found
+  noted in the message and no client record made; changing the status to New and saving makes the
+  client as usual.
+- Test (Playground, temporary helper in the scratchpad): 8 sample messages (4 pitches incl. this
+  one, 4 real-sounding requests that mention a website, marketing, competitors, free quotes): all
+  scored right (pitches 2-7 signs, real ones 0-1). Through the form: the pitch became a Spam lead
+  with no client; a real request became a New lead with a client.
+- Hiccup: an inline Python edit lost its backslashes in the shell again (regex , 
+); rewritten
+  from a script file and checked for control characters. Lesson: never pass regexes or escapes to
+  Python through a bash heredoc here; write a .py file.
+- Nicolas noted the SEO message came before Turnstile was live; chose to deploy the filter anyway as
+  a second layer (nothing is lost: held messages sit under Spam in the CRM; check them weekly at first).
+- Deployed to robotcafe.ca: target proven with a token (deleted, 204); CRM records.php, leads.php,
+  admin.php, then workshop-crm.php (CRM first, so the Spam status exists before the form uses it);
+  then robotcafe-core.php; cache cleared. REST: robotcafe-core 1.2.0, workshop-crm 0.2.4 active;
+  home (with Turnstile) and gallery 200, no PHP errors; CRM admin 200.
+
 ## How to keep this file
 Add an entry for every change to the site, server, DNS or repo: what, why, and any problem with
 its fix.

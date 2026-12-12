@@ -8,6 +8,7 @@
  *       $lead_id = wcrm_capture_lead( array(
  *           'name' => $name, 'email' => $email, 'phone' => '', 'message' => $msg,
  *           'source' => 'Quote form',
+ *           'status' => 'new', // or 'spam': kept for a look, no client record made
  *           'files' => array( array( 'path' => $tmp_file, 'name' => 'logo.png' ) ),
  *       ) );
  *       $link = wcrm_admin_link( $lead_id ); // For the notification email.
@@ -24,7 +25,8 @@ function wcrm_capture_lead( array $d ) {
 	$email = sanitize_email( $d['email'] ?? '' );
 	$phone = sanitize_text_field( $d['phone'] ?? '' );
 	$msg   = sanitize_textarea_field( $d['message'] ?? '' );
-	$client = wcrm_client_for( $name, $email, $phone );
+	$status = array_key_exists( $d['status'] ?? '', wcrm_statuses( 'wcrm_lead' ) ) ? $d['status'] : 'new';
+	$client = 'spam' === $status ? 0 : wcrm_client_for( $name, $email, $phone );
 	$id     = wp_insert_post(
 		array(
 			'post_type'   => 'wcrm_lead',
@@ -41,7 +43,7 @@ function wcrm_capture_lead( array $d ) {
 	wcrm_set( $id, 'phone', $phone );
 	wcrm_set( $id, 'message', $msg );
 	wcrm_set( $id, 'source', sanitize_text_field( $d['source'] ?? '' ) );
-	wcrm_set( $id, 'status', 'new' );
+	wcrm_set( $id, 'status', $status );
 
 	$files = array();
 	foreach ( (array) ( $d['files'] ?? array() ) as $f ) {
